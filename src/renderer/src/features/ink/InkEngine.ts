@@ -84,6 +84,19 @@ export class InkEngine {
     this.redrawAll()
   }
 
+  /** Copia de la tinta de cada mitad del spread (izquierda, derecha), para animar el paso de hoja. */
+  snapshotHalves(): [HTMLCanvasElement, HTMLCanvasElement] {
+    const { width, height } = this.inkCanvas
+    const half = Math.floor(width / 2)
+    return [0, half].map((sx) => {
+      const c = document.createElement('canvas')
+      c.width = half
+      c.height = height
+      c.getContext('2d')!.drawImage(this.inkCanvas, sx, 0, half, height, 0, 0, half, height)
+      return c
+    }) as [HTMLCanvasElement, HTMLCanvasElement]
+  }
+
   get canUndo(): boolean {
     return this.undoable !== null
   }

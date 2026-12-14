@@ -6,10 +6,11 @@ import { askConfirm, notify, openMenu, useDialog } from '../../store/ui'
 import { useTools } from '../../store/tools'
 import { useVault, vaultState, type Tab } from '../../store/vault'
 import type { InkEngine } from '../ink/InkEngine'
-import { TEMPLATES, templateName } from '../templates/templates'
+import { PAPER_COLORS, TEMPLATES, templateName } from '../templates/templates'
 import { Toolbar } from '../toolbar/Toolbar'
 import { Cover } from './Cover'
 import { flushSaves, schedulePageSave } from './saver'
+import type { Face, FlipState } from './PageFlip'
 import { Spread } from './Spread'
 
 /**
@@ -29,6 +30,8 @@ export function NotebookView({ tab }: { tab: Tab }) {
   const pages = useRef(new Map<string, Page>())
   const [, rerender] = useReducer((x: number) => x + 1, 0)
   const engine = useRef<InkEngine | null>(null)
+  const [flip, setFlip] = useState<FlipState | null>(null)
+  const flipId = useRef(0)
   const pathRef = useRef(tab.path)
   pathRef.current = tab.path
 
@@ -85,9 +88,25 @@ export function NotebookView({ tab }: { tab: Tab }) {
       const next = Math.max(-1, Math.min(lastSpread, k))
       if (next === spread) return
       void flushSaves()
+      // Entre spreads, la hoja gira; desde y hacia la tapa el cambio es directo.
+      if (notebook && spread >= 0 && next >= 0 && engine.current && !prefersReducedMotion()) {
+        const [inkL, inkR] = engine.current.snapshotHalves()
+        const face = (index: number, ink: HTMLCanvasElement): Face => {
+          const id = notebook.pages[index]
+          const page = id ? (pages.current.get(id) ?? null) : null
+          return { page, ink: page ? ink : null }
+        }
+        setFlip({
+          id: ++flipId.current,
+          dir: next > spread ? 'forward' : 'back',
+          from: { left: face(leftIndex(spread), inkL), right: face(rightIndex(spread), inkR) }
+        })
+      } else {
+        setFlip(null)
+      }
       vaultState.setSpread(tab.id, next)
     },
-    [lastSpread, spread, tab.id]
+    [lastSpread, spread, tab.id, notebook]
   )
 
   useEffect(() => {
@@ -140,6 +159,7 @@ export function NotebookView({ tab }: { tab: Tab }) {
 
   const onPageChange = useCallback((page: Page) => schedulePageSave(pathRef.current, page), [])
   const onEngine = useCallback((e: InkEngine | null) => (engine.current = e), [])
+  const onFlipDone = useCallback(() => setFlip(null), [])
 
   const saveNotebook = async (nb: Notebook) => {
     setNotebook(nb)
@@ -190,6 +210,14 @@ export function NotebookView({ tab }: { tab: Tab }) {
     rerender()
   }
 
+  /** El color de papel se puede cambiar siempre: no toca la tinta. */
+  const setPaper = (page: Page, paperColor: string) => {
+    if (page.paperColor === paperColor) return
+    page.paperColor = paperColor
+    schedulePageSave(pathRef.current, page)
+    rerender()
+  }
+
   // ── Render ─────────────────────────────────────────
 
   if (!notebook) return <div className="notebook-view loading" />
@@ -218,6 +246,7 @@ export function NotebookView({ tab }: { tab: Tab }) {
       index={index}
       canDelete={total > 1}
       onTemplate={(t) => setTemplate(page, t)}
+      onPaper={(c) => setPaper(page, c)}
       onInsertBefore={() => insertPage(index)}
       onInsertAfter={() => insertPage(index + 1)}
       onDelete={() => deletePage(index)}
@@ -245,6 +274,9 @@ export function NotebookView({ tab }: { tab: Tab }) {
         }}
         onPageChange={onPageChange}
         onEngine={onEngine}
+        coverColor={notebook.cover.color}
+        flip={flip}
+        onFlipDone={onFlipDone}
       />
       <Toolbar onUndo={() => engine.current?.undo()} />
       <NavButtons onPrev={() => go(spread - 1)} onNext={spread < lastSpread ? () => go(spread + 1) : null} />
@@ -254,6 +286,10 @@ export function NotebookView({ tab }: { tab: Tab }) {
 
 function blankPage(id: string, nb: Notebook): Page {
   return { version: 1, id, size: { w: 210, h: 297 }, template: nb.defaultTemplate, paperColor: nb.paperColor, strokes: [] }
+}
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 function isTyping(e: KeyboardEvent): boolean {
@@ -279,12 +315,13 @@ interface FooterProps {
   index: number
   canDelete: boolean
   onTemplate: (t: TemplateRef) => void
+  onPaper: (color: string) => void
   onInsertBefore: () => void
   onInsertAfter: () => void
   onDelete: () => void
 }
 
-function PageFooter({ page, index, canDelete, onTemplate, onInsertBefore, onInsertAfter, onDelete }: FooterProps) {
+function PageFooter({ page, index, canDelete, onTemplate, onPaper, onInsertBefore, onInsertAfter, onDelete }: FooterProps) {
   const locked = page.strokes.length > 0
   return (
     <div className="page-footer">
@@ -310,6 +347,12 @@ function PageFooter({ page, index, canDelete, onTemplate, onInsertBefore, onInse
         title="Más opciones"
         onClick={(e) =>
           openMenu(e, [
+            ...PAPER_COLORS.map((p) => ({
+              label: `Papel ${p.name.toLowerCase()}` + (p.value === page.paperColor ? '  ✓' : ''),
+              icon: <i className="menu-swatch" style={{ background: p.value }} />,
+              onClick: () => onPaper(p.value)
+            })),
+            'separator' as const,
             { label: 'Insertar hoja antes', icon: <CopyPlus size={14} />, onClick: onInsertBefore },
             { label: 'Insertar hoja después', icon: <CopyPlus size={14} />, onClick: onInsertAfter },
             'separator',

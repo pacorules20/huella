@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { A4, type Page } from '@shared/types'
 import { InkEngine, type PageSlot } from '../ink/InkEngine'
 import { PageTemplate } from '../templates/PageTemplate'
 import { currentToolState, SIZES, useTools } from '../../store/tools'
+import { PageFlip, type FlipState } from './PageFlip'
 
 export interface SpreadSide {
   page: Page | null
@@ -16,6 +17,10 @@ interface Props {
   right: SpreadSide
   onPageChange: (page: Page) => void
   onEngine: (engine: InkEngine | null) => void
+  coverColor: string
+  /** Paso de hoja en curso, si lo hay. */
+  flip: FlipState | null
+  onFlipDone: () => void
 }
 
 const SPREAD_W = A4.w * 2
@@ -24,7 +29,7 @@ const PADDING = 40
 const BOTTOM_SPACE = 64 + 30
 
 /** Dos hojas A4 pegadas por el lomo, ajustadas a la ventana. */
-export function Spread({ left, right, onPageChange, onEngine }: Props) {
+export function Spread({ left, right, onPageChange, onEngine, coverColor, flip, onFlipDone }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const surfaceRef = useRef<HTMLDivElement>(null)
   const inkRef = useRef<HTMLCanvasElement>(null)
@@ -33,6 +38,8 @@ export function Spread({ left, right, onPageChange, onEngine }: Props) {
   const [width, setWidth] = useState(0)
   const tool = useTools((s) => s.tool)
   const eraserIndex = useTools((s) => s.sizeIndex.eraser)
+  const engineRef = useRef<InkEngine | null>(null)
+  const getInk = useCallback(() => engineRef.current?.snapshotHalves() ?? null, [])
   const onPageChangeRef = useRef(onPageChange)
   onPageChangeRef.current = onPageChange
 
@@ -50,6 +57,7 @@ export function Spread({ left, right, onPageChange, onEngine }: Props) {
     })
     const detach = engine.attach()
     useTools.getState().setCanUndo(false)
+    engineRef.current = engine
     onEngine(engine)
 
     const viewport = viewportRef.current!
@@ -67,6 +75,7 @@ export function Spread({ left, right, onPageChange, onEngine }: Props) {
     return () => {
       ro.disconnect()
       detach()
+      engineRef.current = null
       onEngine(null)
     }
   }, [leftPage, rightPage, onEngine])
@@ -100,6 +109,16 @@ export function Spread({ left, right, onPageChange, onEngine }: Props) {
           <Side side={right} className="page-right" />
           <canvas className="ink-layer" ref={inkRef} />
           <canvas className="ink-layer live" ref={liveRef} />
+          {flip && (
+            <PageFlip
+              key={flip.id}
+              flip={flip}
+              coverColor={coverColor}
+              to={{ left: leftPage, right: rightPage }}
+              getInk={getInk}
+              onDone={onFlipDone}
+            />
+          )}
           <div className="spine" />
           <div
             className="eraser-cursor"
