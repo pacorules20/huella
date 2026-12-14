@@ -1,0 +1,377 @@
+# Huella — Especificación del proyecto
+
+> App de escritorio de *doodling* / *journaling* a mano alzada. Libretas digitales con hojas A4 reales, vista de doble página (spread) y la sensación de escribir en papel: lo que escribís queda, y si no te gusta, lo borrás. Nada más.
+
+---
+
+## 1. Visión
+
+Huella busca replicar la experiencia de una libreta física (bocetos, apuntes de charlas, stickers, garabatos en los márgenes) en un entorno digital organizado como un **vault** al estilo Obsidian.
+
+Principios que guían cada decisión:
+
+1. **Papel, no editor.** No hay selección, ni mover, ni redimensionar, ni capas. Se escribe y se borra.
+2. **La hoja es un A4 de verdad.** Proporciones, tamaño físico y exportación respetan 210 × 297 mm.
+3. **Siempre se ve la libreta abierta.** La vista principal son dos hojas lado a lado, como en las fotos de referencia.
+4. **Los archivos son del usuario.** Todo vive en una carpeta local (el vault), legible y respaldable sin la app.
+5. **Latencia mínima.** El trazo tiene que seguir al lápiz sin retraso perceptible; es lo que más pesa en la sensación de "papel".
+
+---
+
+## 2. Conceptos
+
+| Concepto | Qué es |
+|---|---|
+| **Vault** | Una carpeta del disco que contiene libretas. Se pueden tener varios vaults y alternar entre ellos (como Obsidian). |
+| **Libreta (Notebook)** | Colección ordenada de hojas. Tiene nombre, color/imagen de tapa y una plantilla de hoja por defecto. Puede organizarse en carpetas dentro del vault. |
+| **Hoja (Page)** | Un A4 vertical. Tiene una plantilla de fondo y sus trazos. |
+| **Spread** | Dos hojas mostradas pegadas (izquierda + derecha), con el lomo en el medio. |
+| **Plantilla (Template)** | El diseño de fondo de una hoja: lisa, cuadriculada, rayada, punteada, agenda semanal, etc. |
+| **Trazo (Stroke)** | Una línea dibujada con el lápiz/mouse, con presión. Es la unidad mínima de contenido. |
+
+---
+
+## 3. Requisitos funcionales
+
+### 3.1 Vault y organización (estilo Obsidian)
+
+- Al abrir la app por primera vez: pantalla de bienvenida para **crear** o **abrir** un vault (elegir carpeta).
+- Lista de vaults recientes; cambiar de vault desde el menú.
+- **Explorador lateral** (sidebar izquierda) con árbol de carpetas y libretas del vault.
+  - Crear / renombrar / borrar (a la papelera del sistema) libretas y carpetas.
+  - Reordenar con drag & drop.
+- **Pestañas**: se pueden tener varias libretas abiertas en pestañas en el área central.
+- **Paleta de comandos** (`Ctrl+P`): nueva libreta, nueva hoja, ir a página N, cambiar herramienta, exportar, etc.
+- **Búsqueda rápida** (`Ctrl+O`): abrir libreta por nombre.
+- La app detecta cambios externos en la carpeta (si se copian libretas a mano, aparecen).
+
+### 3.2 Libretas
+
+- Crear libreta: nombre, tapa (color sólido o imagen), plantilla por defecto para las hojas nuevas.
+- Al abrir una libreta se ve la **tapa** primero; al "abrirla", el primer spread.
+- Añadir hoja nueva al final (con la plantilla por defecto o eligiendo otra).
+- Insertar hoja entre dos existentes.
+- Borrar hoja (con confirmación; es la única operación "destructiva" fuera del borrador).
+- Vista de **miniaturas** (sidebar derecha o modo grilla) para navegar las hojas.
+
+### 3.3 Hojas y plantillas
+
+- Cada hoja es un **A4 vertical (210 × 297 mm)**. Internamente todo se mide en milímetros, para ser independiente de la resolución de pantalla.
+- Cada hoja tiene **su propia plantilla**: en un mismo spread la izquierda puede ser rayada y la derecha cuadriculada (como en las fotos).
+- Plantillas incluidas:
+  - **Lisa** (blanco / crema).
+  - **Cuadriculada** (5 mm, como la hoja derecha de las referencias).
+  - **Rayada** (renglón 7–8 mm, con o sin margen).
+  - **Punteada** (dot grid 5 mm).
+  - **Agenda semanal** (columna con MON…SUN, como la hoja izquierda de las referencias).
+  - **Cornell** (columna de claves + resumen al pie).
+- Color de papel configurable (blanco, crema, gris claro, oscuro).
+- Las plantillas se definen como datos (JSON + generador SVG), para poder agregar plantillas propias más adelante.
+- La plantilla de una hoja **se puede cambiar mientras está vacía**. Una vez que tiene trazos queda fija (igual que en papel no podés cambiar el rayado después de escribir).
+
+### 3.4 Vista de doble página (spread)
+
+- Vista principal: dos hojas A4 pegadas, con un lomo central sutil (sombra/pliegue).
+- Paginación tipo libro: hoja 1 sola a la derecha (detrás de la tapa), después spreads 2–3, 4–5…
+- Navegar con flechas ← →, `PageUp/PageDown`, gesto de swipe, o clic en las esquinas.
+- Animación breve de paso de página (deslizamiento o *page flip* sutil; desactivable).
+- **Zoom**: "ajustar spread a la ventana" por defecto; `Ctrl + rueda` o pinch para acercar; pan con barra espaciadora + arrastre, rueda, o dos dedos.
+- Modo **una sola hoja** opcional (para pantallas chicas o para dibujar en detalle).
+- Modo **foco/pantalla completa** (oculta sidebars, solo la libreta).
+
+### 3.5 Escritura a mano (núcleo de la app)
+
+**Herramientas (intencionalmente pocas):**
+
+| Herramienta | Detalle |
+|---|---|
+| **Lapicera** | Trazo con presión. 3 grosores fijos (fino / medio / grueso). |
+| **Lápiz** | Trazo más fino y algo texturado/translúcido, para bocetos como los de las referencias. |
+| **Resaltador** | Semitransparente, punta ancha, se dibuja "por debajo" de la tinta. |
+| **Borrador** | Borra como una goma: lo que pasa por debajo desaparece (borrado por área, no por objeto). 2 tamaños. |
+
+- **Paleta corta de colores** (≈ 6–8: negro, azul, rojo, verde, etc. — como las lapiceras de las fotos). Paleta editable en ajustes, pero no un selector libre en la barra.
+- Soporte de **presión e inclinación** de tableta gráfica / stylus (Wacom, Surface Pen, iPad vía Sidecar no aplica).
+- **Rechazo de palma**: opción "solo lápiz dibuja" (con stylus, el toque con dedo solo hace pan/zoom).
+- Mouse y trackpad también dibujan (sin presión → presión simulada por velocidad).
+
+**Lo que NO existe a propósito:**
+
+- Seleccionar, mover, copiar, escalar o rotar trazos.
+- Capas.
+- Editar un trazo después de dibujado.
+- Formas automáticas / "reconocimiento de figuras".
+- Cuadros de texto tipeado.
+
+**Deshacer:**
+
+- Solo `Ctrl+Z` para el **último trazo**, y solo mientras no se haya cambiado de spread. Es el equivalente a "me salió mal recién". No hay historial infinito. *(Ver preguntas abiertas: podría ser cero deshacer.)*
+
+### 3.6 Stickers (fase 2)
+
+Inspirado en la tercera foto de referencia:
+
+- Pegar una imagen (PNG con transparencia, foto, etc.) desde archivo o portapapeles como **sticker**.
+- Mientras se está colocando se puede mover/rotar/escalar; al confirmar queda **pegado y fijo** — como un sticker real.
+- Un sticker solo se puede **arrancar** (eliminar entero), no reubicar.
+- Biblioteca de stickers por vault (carpeta `stickers/`).
+- Opcional: borde blanco automático tipo "die-cut".
+
+### 3.7 Guardado y exportación
+
+- **Guardado automático** continuo (sin botón guardar). Debounce de ~1 s tras el último trazo y al cambiar de spread / cerrar.
+- Escritura atómica (archivo temporal + rename) para no corromper datos.
+- **Exportar**: hoja, spread o libreta entera a **PDF** (A4 real, vectorial) y a **PNG** (por hoja o spread).
+- Miniaturas generadas en caché para el navegador de hojas.
+
+---
+
+## 4. Interfaz (inspirada en Obsidian)
+
+Se toma de Obsidian la **estructura visual**, no su funcionalidad de notas.
+
+```
+┌──┬────────────────┬──────────────────────────────────────────┬──────────────┐
+│R │ EXPLORADOR     │ [Libreta A] [Libreta B ×]                │ HOJAS        │
+│i │ ▾ Charlas      ├──────────────────────────────────────────┤ ┌──┐ ┌──┐    │
+│b │   ▸ Buck Talk  │                                          │ │1 │ │2 │    │
+│b │   ▸ Lecture 2  │      ┌───────────────┬───────────────┐   │ └──┘ └──┘    │
+│o │ ▾ Bocetos      │      │               │               │   │ ┌──┐ ┌──┐    │
+│n │   ▸ Gatos      │      │   HOJA  A4    │   HOJA  A4    │   │ │3 │ │4 │    │
+│  │ ▸ Stickers     │      │   (izq.)      │   (der.)      │   │ └──┘ └──┘    │
+│⚙ │                │      │               │               │   │              │
+│  │                │      └───────────────┴───────────────┘   │              │
+│  │                │   [✒ ✏ 🖍 ⌫]  ● ● ● ● ●   ─ ═ ≡          │              │
+├──┴────────────────┴──────────────────────────────────────────┴──────────────┤
+│ Vault: Huella · Libreta: Buck Talk · Hojas 4–5 de 24 · 100%      ● guardado │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Ribbon** (columna de íconos a la izquierda): explorador, búsqueda, stickers, ajustes, cambiar vault.
+- **Sidebar izquierda**: árbol del vault. Colapsable.
+- **Área central con pestañas**: la libreta abierta en vista spread, sobre un fondo neutro oscuro.
+- **Barra de herramientas flotante** (abajo o lateral, minimal): herramientas, colores, grosor. Se puede ocultar.
+- **Sidebar derecha**: miniaturas de hojas. Colapsable.
+- **Barra de estado**: vault, libreta, página actual, zoom, estado de guardado.
+- **Tema oscuro por defecto** (con tema claro), colores via variables CSS, tipografía sans del sistema. Paneles redimensionables.
+- Atajos de teclado configurables.
+
+---
+
+## 5. Stack técnico propuesto
+
+### 5.1 Base
+
+| Capa | Elección | Por qué |
+|---|---|---|
+| Shell de escritorio | **Electron** (última estable) | Pedido del proyecto; acceso a FS, multiplataforma. |
+| Build / dev | **electron-vite** + **Vite** | HMR rápido para main, preload y renderer en un solo setup. |
+| Lenguaje | **TypeScript** (estricto) en main, preload y renderer | Modelo de datos tipado compartido entre procesos. |
+| UI | **React 19** | Ecosistema para el shell de la app (sidebars, pestañas, diálogos). |
+| Estado | **Zustand** | Simple, sin boilerplate; el estado del canvas se maneja fuera de React. |
+| Componentes base | **Radix UI** (primitivos sin estilo) | Menús, diálogos, tooltips accesibles, estilados a gusto. |
+| Íconos | **lucide-react** | El mismo estilo de íconos que usa Obsidian. |
+| Paleta de comandos | **cmdk** | Paleta tipo `Ctrl+P` lista para usar. |
+| Paneles redimensionables | **react-resizable-panels** | Sidebars arrastrables como Obsidian. |
+| Estilos | **CSS Modules + variables CSS** | Temas claro/oscuro con variables, como Obsidian. |
+| Empaquetado | **electron-builder** | AppImage / .deb (Linux), .dmg, .exe. |
+
+### 5.2 Motor de dibujo
+
+Es la parte crítica. Se recomienda **Canvas 2D nativo + perfect-freehand**, sin un framework gráfico pesado:
+
+| Pieza | Elección | Por qué |
+|---|---|---|
+| Geometría del trazo | **perfect-freehand** | Convierte puntos + presión en un contorno de tinta realista (afinado, suavizado, *streamline*). Es lo que usan tldraw y Excalidraw. |
+| Render | **Canvas 2D** con contexto `desynchronized: true` | Latencia mínima; no hace falta un scene graph porque no hay edición de objetos. |
+| Entrada | **Pointer Events** + `getCoalescedEvents()` + `getPredictedEvents()` | Presión/inclinación del stylus, todos los puntos intermedios y predicción para reducir latencia percibida. |
+| Plantillas | **SVG** generado desde la definición de la plantilla | Nítido en cualquier zoom; se rasteriza una vez como fondo. |
+| Rasterizado en segundo plano | **OffscreenCanvas** en un **Web Worker** | Repintar spreads completos y generar miniaturas sin trabar la UI. |
+| Exportación PDF | **pdf-lib** | PDF A4 vectorial (los contornos de perfect-freehand se convierten en paths). |
+
+**Arquitectura de capas por hoja:**
+
+1. **Fondo**: plantilla (SVG rasterizado al zoom actual).
+2. **Tinta confirmada**: bitmap con todos los trazos ya hechos (incluye borrados). Se repinta solo al cambiar zoom o al cargar.
+3. **Tinta en vivo**: canvas superior donde se dibuja el trazo en curso. Al soltar el lápiz, el trazo se "hornea" en la capa 2 y se limpia esta.
+
+**Borrador como goma real:** el borrado se guarda como un trazo más con modo `erase`, que se compone con `globalCompositeOperation = 'destination-out'`. Ventajas: borra parcialmente (como una goma), el formato sigue siendo un log de trazos *append-only*, y "deshacer el último trazo" funciona igual para tinta y borrado.
+
+**¿Por qué no Konva / PixiJS / Fabric?** Están pensados para objetos seleccionables y editables, justamente lo que la app no quiere. Agregan latencia y complejidad sin beneficio. Si en el futuro se necesitara WebGL (libretas enormes, efectos de textura), **PixiJS** sería la opción.
+
+### 5.3 Proceso principal (Electron main)
+
+| Pieza | Elección |
+|---|---|
+| Acceso a archivos | `node:fs/promises`, siempre desde main (el renderer nunca toca el FS). |
+| Escritura segura | **write-file-atomic** |
+| Observar el vault | **chokidar** |
+| Ajustes de la app / vaults recientes | **electron-store** |
+| Papelera del sistema | `shell.trashItem()` |
+| Comunicación | IPC tipado vía `contextBridge` (preload). `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. |
+
+---
+
+## 6. Formato de datos en disco
+
+El vault es una carpeta legible a mano:
+
+```
+MiVault/
+├── .huella/
+│   ├── vault.json            # ajustes del vault, paleta, plantilla por defecto
+│   └── cache/thumbnails/     # miniaturas (regenerables, se pueden borrar)
+├── stickers/                 # biblioteca de stickers (fase 2)
+├── Charlas/                  # carpeta normal = carpeta en el explorador
+│   └── Buck Talk.huella/     # una libreta = una carpeta con extensión .huella
+│       ├── notebook.json     # metadatos + orden de hojas
+│       ├── cover.png         # opcional
+│       └── pages/
+│           ├── 01J8X….json   # una hoja (id ULID), trazos
+│           └── …
+└── Bocetos/
+    └── Gatos.huella/
+```
+
+### 6.1 Tipos (TypeScript)
+
+```ts
+type Mm = number; // todas las coordenadas en milímetros, origen arriba-izquierda de la hoja
+
+interface Notebook {
+  version: 1;
+  id: string;                    // ULID
+  title: string;
+  cover: { kind: 'color'; color: string } | { kind: 'image'; file: string };
+  defaultTemplate: TemplateRef;
+  pages: string[];               // ids de hoja, en orden
+  createdAt: string;             // ISO
+  updatedAt: string;
+}
+
+interface Page {
+  version: 1;
+  id: string;
+  size: { w: 210; h: 297 };      // A4 vertical, mm
+  template: TemplateRef;
+  paperColor: string;
+  strokes: Stroke[];             // append-only, el orden es el orden de pintado
+  stickers?: Sticker[];          // fase 2
+}
+
+interface TemplateRef {
+  id: 'blank' | 'grid' | 'lined' | 'dots' | 'weekly' | 'cornell' | string;
+  options?: Record<string, number | string | boolean>; // p. ej. { spacing: 5 }
+}
+
+interface Stroke {
+  id: string;
+  tool: 'pen' | 'pencil' | 'highlighter' | 'eraser';
+  color: string;                 // ignorado para eraser
+  size: Mm;                      // diámetro base
+  points: [x: Mm, y: Mm, pressure: number][]; // pressure 0..1
+  createdAt: number;             // epoch ms
+}
+
+interface Sticker {
+  id: string;
+  file: string;                  // ruta relativa a stickers/
+  x: Mm; y: Mm; w: Mm; h: Mm;
+  rotation: number;              // grados
+}
+```
+
+- Los puntos se guardan con 2 decimales para mantener los archivos chicos. Si las hojas crecen mucho, se puede pasar a binario (MessagePack) sin cambiar el modelo.
+- El campo `version` permite migraciones futuras.
+
+---
+
+## 7. Estructura del código
+
+```
+huella/
+├── electron.vite.config.ts
+├── package.json
+├── src/
+│   ├── main/                 # proceso principal
+│   │   ├── index.ts          # ventana, menú, ciclo de vida
+│   │   ├── vault/            # abrir/crear vault, árbol, watcher
+│   │   ├── storage/          # leer/escribir libretas y hojas (atómico)
+│   │   ├── export/           # PDF / PNG
+│   │   └── ipc.ts            # handlers IPC
+│   ├── preload/
+│   │   └── index.ts          # API expuesta al renderer (contextBridge)
+│   ├── shared/
+│   │   └── types.ts          # Notebook, Page, Stroke… + contrato IPC
+│   └── renderer/
+│       ├── app/              # layout: ribbon, sidebars, pestañas, status bar
+│       ├── features/
+│       │   ├── explorer/     # árbol del vault
+│       │   ├── notebook/     # vista spread, navegación, tapa
+│       │   ├── ink/          # motor de dibujo (sin React)
+│       │   │   ├── input.ts      # pointer events, presión, palm rejection
+│       │   │   ├── renderer.ts   # capas canvas, perfect-freehand
+│       │   │   ├── eraser.ts
+│       │   │   └── worker.ts     # OffscreenCanvas, miniaturas
+│       │   ├── templates/    # definiciones + generador SVG
+│       │   ├── toolbar/
+│       │   └── commands/     # paleta de comandos, atajos
+│       ├── store/            # zustand
+│       └── styles/           # variables CSS, temas
+└── resources/                # íconos, plantillas por defecto
+```
+
+Regla: el módulo `ink/` es TypeScript puro, sin React. React solo monta el `<canvas>` y le pasa herramienta/color; el bucle de dibujo nunca pasa por el render de React.
+
+---
+
+## 8. Requisitos no funcionales
+
+- **Latencia de trazo**: objetivo < 16 ms entre evento de puntero y píxel pintado (un frame a 60 Hz).
+- **Apertura de libreta**: < 300 ms para una libreta de 100 hojas (se cargan solo los spreads visibles + vecinos; el resto, lazy).
+- **Fluidez**: 60 fps al pasar de página y hacer zoom.
+- **Resolución**: render nítido en pantallas HiDPI (`devicePixelRatio`).
+- **Integridad**: ningún cierre inesperado debe corromper una hoja (escritura atómica, guardado tras cada trazo con debounce).
+- **Offline total**: sin cuentas ni red.
+- **Plataformas**: Linux primero (entorno de desarrollo), luego Windows y macOS.
+
+---
+
+## 9. Roadmap
+
+### Fase 0 — Prototipo de tinta (validar la sensación)
+- Una ventana Electron con un spread fijo de 2 hojas A4 cuadriculadas.
+- Lapicera con presión (perfect-freehand), borrador por área, deshacer último trazo.
+- Sin guardado. **Objetivo: que escribir se sienta bien.** Si esto no se siente bien, nada más importa.
+
+### Fase 1 — MVP
+- Vault: crear/abrir, explorador lateral, libretas y carpetas.
+- Libretas con tapa, agregar/borrar hojas, navegación por spreads.
+- Las 6 plantillas, por hoja.
+- Herramientas: lapicera, lápiz, resaltador, borrador; paleta de colores; grosores.
+- Guardado automático en el formato de la sección 6.
+- Interfaz estilo Obsidian: ribbon, sidebars, pestañas, status bar, tema oscuro.
+
+### Fase 2
+- Stickers.
+- Miniaturas de hojas en sidebar derecha.
+- Exportar PDF / PNG.
+- Paleta de comandos y atajos configurables.
+- Animación de paso de página.
+
+### Fase 3 (ideas)
+- Plantillas personalizadas por el usuario.
+- Texturas de papel y de tinta (grano de lápiz).
+- Búsqueda por reconocimiento de escritura (OCR local).
+- Fotos de libretas reales importadas como hojas (escaneos como los de referencia).
+
+---
+
+## 10. Preguntas abiertas
+
+1. **Deshacer**: ¿se permite deshacer el último trazo, o cero deshacer (solo goma, puro papel)?
+2. **"Las dos hojas que yo elija"**: ¿el spread siempre muestra páginas consecutivas (como un libro), o se quiere poder poner **cualquier par de hojas** lado a lado (p. ej. la 3 junto a la 12)?
+3. **Hardware**: ¿se va a usar con tableta gráfica / stylus? Define cuánto invertir en presión y palm rejection.
+4. **Tamaño de hoja**: ¿solo A4, o también A5 / formato cuadrado más adelante?
+5. **Stickers**: ¿entran en el MVP o quedan para la fase 2?
+6. **Orientación**: ¿hojas solo verticales, o también A4 apaisado?
