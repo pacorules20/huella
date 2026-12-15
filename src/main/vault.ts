@@ -1,5 +1,5 @@
 import { access, mkdir, readdir, rename, stat } from 'node:fs/promises'
-import { basename, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { shell } from 'electron'
 import { watch, type FSWatcher } from 'chokidar'
 import {
@@ -24,6 +24,8 @@ function requireRoot(): string {
   if (!root) throw new Error('No hay un vault abierto')
   return root
 }
+
+export const vaultRoot = requireRoot
 
 /** Convierte una ruta del vault en absoluta, sin dejar que se escape de la carpeta. */
 function abs(path: VaultPath): string {
@@ -62,6 +64,14 @@ async function ensureFree(p: string): Promise<void> {
 }
 
 const isNotebookDir = (name: string) => name.endsWith(NOTEBOOK_EXT)
+
+/** `stickers/` en la raíz es la biblioteca de stickers: no se muestra ni se puede pisar. */
+const STICKERS_DIR = 'stickers'
+const isStickersDir = (full: string) => dirname(full) === requireRoot() && basename(full).toLowerCase() === STICKERS_DIR
+
+function checkNotReserved(full: string): void {
+  if (isStickersDir(full)) throw new Error('El nombre "stickers" está reservado para la biblioteca de stickers')
+}
 
 // ── Vault ──────────────────────────────────────────────
 
@@ -106,7 +116,7 @@ export async function readTree(): Promise<TreeNode> {
     const entries = await readdir(dir, { withFileTypes: true })
     const nodes = await Promise.all(
       entries
-        .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+        .filter((e) => e.isDirectory() && !e.name.startsWith('.') && !isStickersDir(join(dir, e.name)))
         .map(async (e): Promise<TreeNode> => {
           const full = join(dir, e.name)
           if (isNotebookDir(e.name)) {
@@ -134,6 +144,7 @@ export async function readTree(): Promise<TreeNode> {
 
 export async function createFolder(parent: VaultPath, name: string): Promise<VaultPath> {
   const p = join(abs(parent), cleanName(name))
+  checkNotReserved(p)
   await ensureFree(p)
   await mkdir(p)
   return toVaultPath(p)
@@ -148,7 +159,12 @@ export async function createNotebook(parent: VaultPath, opts: NewNotebookOptions
     version: 1,
     id: crypto.randomUUID(),
     title,
-    cover: { color: opts.coverColor },
+    cover: {
+      color: opts.coverColor,
+      ...(typeof opts.coverImage === 'string' && basename(opts.coverImage) === opts.coverImage && !opts.coverImage.startsWith('.')
+        ? { image: opts.coverImage }
+        : {})
+    },
     defaultTemplate: opts.template,
     paperColor: opts.paperColor,
     // Las hojas vacías no tienen archivo: se crea recién cuando se escribe en ellas.
@@ -168,6 +184,7 @@ export async function renameEntry(path: VaultPath, newName: string): Promise<Vau
   const name = cleanName(newName)
   const to = join(from, '..', notebook ? name + NOTEBOOK_EXT : name)
   if (to === from) return path
+  checkNotReserved(to)
   await ensureFree(to)
   await rename(from, to)
   if (notebook) {
@@ -186,6 +203,7 @@ export async function moveEntry(path: VaultPath, newParent: VaultPath): Promise<
   if (isNotebookDir(basename(parent))) throw new Error('Solo se puede mover a una carpeta')
   const to = join(parent, basename(from))
   if (to === from) return path
+  checkNotReserved(to)
   await ensureFree(to)
   await rename(from, to)
   return toVaultPath(to)

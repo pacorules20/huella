@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { ReactNode } from 'react'
-import type { NewNotebookOptions, VaultPath } from '@shared/types'
+import type { CustomTemplate, NewNotebookOptions, VaultPath } from '@shared/types'
 
 // ── Avisos ─────────────────────────────────────────────
 
@@ -32,6 +32,14 @@ export type Dialog =
       resolve: (v: boolean) => void
     }
   | { kind: 'newNotebook'; parent: VaultPath; resolve: (v: NewNotebookOptions | null) => void }
+  | {
+      kind: 'template'
+      /** Plantilla de partida (una de la biblioteca si se está editando). */
+      initial: CustomTemplate
+      editing: boolean
+      paperColor: string
+      resolve: (v: CustomTemplate | null) => void
+    }
 
 export const useDialog = create<{ dialog: Dialog | null }>(() => ({ dialog: null }))
 
@@ -54,6 +62,10 @@ export const askConfirm = (title: string, message: string, confirmLabel = 'Acept
 
 export const askNewNotebook = (parent: VaultPath) =>
   show<NewNotebookOptions | null>((resolve) => ({ kind: 'newNotebook', parent, resolve }))
+
+/** Armar (o editar) una plantilla propia. Devuelve la plantilla ya guardada, o `null`. */
+export const askTemplate = (initial: CustomTemplate, editing: boolean, paperColor: string) =>
+  show<CustomTemplate | null>((resolve) => ({ kind: 'template', initial, editing, paperColor, resolve }))
 
 // ── Menú contextual ────────────────────────────────────
 

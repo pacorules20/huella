@@ -9,8 +9,12 @@ export const INK_COLORS = [
   { name: 'Rojo', value: '#d03b35' },
   { name: 'Verde', value: '#2f7d4f' },
   { name: 'Celeste', value: '#3c8fd6' },
-  { name: 'Grafito', value: '#6a6762' }
+  { name: 'Grafito', value: '#6a6762' },
+  { name: 'Blanco', value: '#f4f2ec' }
 ] as const
+
+/** Tinta por defecto según el papel: negra en papel claro, blanca en papel oscuro. */
+export const DEFAULT_INK = { light: INK_COLORS[0].value, dark: INK_COLORS[6].value }
 
 export const HIGHLIGHTER_COLORS = [
   { name: 'Amarillo', value: '#f5cf2f' },

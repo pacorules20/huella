@@ -41,14 +41,16 @@ Principios que guían cada decisión:
   - Crear / renombrar / borrar (a la papelera del sistema) libretas y carpetas.
   - Reordenar con drag & drop.
 - **Pestañas**: se pueden tener varias libretas abiertas en pestañas en el área central.
-- **Paleta de comandos** (`Ctrl+P`): nueva libreta, nueva hoja, ir a página N, cambiar herramienta, exportar, etc.
+- **Paleta de comandos** (`Ctrl+P`): todos los comandos de la app (nueva libreta, insertar hoja, ir a la tapa o a la última hoja, herramientas, vista, zoom, exportar…) y las libretas del vault para abrirlas. Busca sin tildes y muestra primero lo usado hace poco.
 - **Búsqueda rápida** (`Ctrl+O`): abrir libreta por nombre.
 - La app detecta cambios externos en la carpeta (si se copian libretas a mano, aparecen).
 
 ### 3.2 Libretas
 
-- Crear libreta: nombre, tapa (color sólido o imagen), plantilla por defecto para las hojas nuevas.
-- Al abrir una libreta se ve la **tapa** primero; al "abrirla", el primer spread.
+- Crear libreta: nombre, color de tapa **o una imagen propia** (el color queda para el interior) y **color de las hojas** (con una hoja de muestra). La plantilla nace cuadriculada; plantilla y color se cambian después en cada hoja.
+- Al abrir una libreta se ve la **tapa** primero; al "abrirla", la tapa gira sobre el lomo como una tapa real y deja ver el primer spread (y al revés al cerrarla).
+- A la tapa se le pueden **pegar stickers** (igual que en una hoja) y cambiar o quitar la imagen con clic derecho.
+- La contratapa tiene **Agregar hoja** y **Cerrar libreta** (la contratapa se cierra sobre las hojas).
 - Añadir hoja nueva al final (con la plantilla por defecto o eligiendo otra).
 - Insertar hoja entre dos existentes.
 - Borrar hoja (con confirmación; es la única operación "destructiva" fuera del borrador).
@@ -65,9 +67,10 @@ Principios que guían cada decisión:
   - **Punteada** (dot grid 5 mm).
   - **Agenda semanal** (columna con MON…SUN, como la hoja izquierda de las referencias).
   - **Cornell** (columna de claves + resumen al pie).
-- Color de papel configurable (blanco, crema, gris claro, oscuro).
-- Las plantillas se definen como datos (JSON + generador SVG), para poder agregar plantillas propias más adelante.
-- La plantilla de una hoja **se puede cambiar mientras está vacía**. Una vez que tiene trazos queda fija (igual que en papel no podés cambiar el rayado después de escribir).
+- Color de papel por hoja: crema, blanco, gris claro, amarillo, rosa, celeste, menta, kraft, gris oscuro, azul noche y negro. En papel oscuro la trama se dibuja en tonos claros, y la tinta negra por defecto pasa sola a blanca (y de vuelta a negra en papel claro); un color elegido a mano no se toca.
+- Las plantillas se definen como datos (JSON + generador SVG/canvas).
+- **Plantillas propias** (menú de plantilla de la hoja → *Nueva plantilla…*): trama (renglones, cuadrícula, puntos o lisa), separación, márgenes de la trama, línea de margen vertical y línea de encabezado, con una hoja de muestra en vivo. Se guardan en la biblioteca del vault (`.huella/templates.json`) y aparecen en el menú de todas las libretas. Cada hoja guarda una copia completa de los parámetros: editar o borrar la plantilla de la biblioteca no cambia las hojas que ya la usan.
+- La plantilla de una hoja **se puede cambiar en cualquier momento**, aunque tenga tinta: es solo el fondo y los trazos no se tocan (si se escribió siguiendo los renglones, la letra puede dejar de coincidir con las líneas nuevas).
 
 ### 3.4 Vista de doble página (spread)
 
@@ -76,6 +79,7 @@ Principios que guían cada decisión:
 - Navegar con flechas ← →, `PageUp/PageDown`, gesto de swipe, o clic en las esquinas.
 - Animación breve de paso de página (deslizamiento o *page flip* sutil; desactivable).
 - **Zoom**: "ajustar spread a la ventana" por defecto; `Ctrl + rueda` o pinch para acercar; pan con barra espaciadora + arrastre, rueda, o dos dedos.
+- **Girar la vista** (como inclinar el papel sobre la mesa para escribir cómodo): botones ⟲ ⟳ de a 15°, `Alt+←/→`, `Alt + rueda`, o `R` + arrastrar (se engancha a los ángulos rectos). `Alt+0` o clic en el ángulo la endereza. Solo cambia la vista: la tinta se guarda en mm de la hoja, sin girar.
 - Modo **una sola hoja** opcional (para pantallas chicas o para dibujar en detalle).
 - Modo **foco/pantalla completa** (oculta sidebars, solo la libreta).
 
@@ -111,9 +115,10 @@ Principios que guían cada decisión:
 
 Inspirado en la tercera foto de referencia:
 
-- Pegar una imagen (PNG con transparencia, foto, etc.) desde archivo o portapapeles como **sticker**.
-- Mientras se está colocando se puede mover/rotar/escalar; al confirmar queda **pegado y fijo** — como un sticker real.
-- Un sticker solo se puede **arrancar** (eliminar entero), no reubicar.
+- Pegar una imagen (PNG con transparencia, foto, etc.) desde archivo, portapapeles (`Ctrl+V`) o arrastrándola sobre la libreta, como **sticker**.
+- Tinta y stickers se apilan **en el orden en que se agregaron**: un sticker tapa lo que ya estaba escrito, y lo que se escribe después queda encima. La goma borra tinta (también la que quedó debajo de un sticker), nunca el sticker.
+- Mientras se está colocando se puede mover/rotar/escalar; al confirmar baja un poco desde arriba, se aprieta contra la hoja y queda **pegado y fijo** — como un sticker real.
+- Un sticker solo se puede **arrancar** (eliminar entero, con clic derecho), no reubicar.
 - Biblioteca de stickers por vault (carpeta `stickers/`).
 - Opcional: borde blanco automático tipo "die-cut".
 
@@ -121,7 +126,9 @@ Inspirado en la tercera foto de referencia:
 
 - **Guardado automático** continuo (sin botón guardar). Debounce de ~1 s tras el último trazo y al cambiar de spread / cerrar.
 - Escritura atómica (archivo temporal + rename) para no corromper datos.
-- **Exportar**: hoja, spread o libreta entera a **PDF** (A4 real, vectorial) y a **PNG** (por hoja o spread).
+- **Exportar**: hoja, spread o libreta entera a **PDF** (A4 real, vectorial) y a **PNG** (por hoja o spread, a 300 ppp).
+  El PDF se arma como SVG (papel, plantilla y tinta en vector; la goma como máscara) y lo imprime Chromium en una ventana oculta sin JavaScript. Los stickers son las únicas imágenes.
+  Para pruebas automáticas, `HUELLA_EXPORT_TO=<carpeta>` exporta directo ahí, sin el diálogo de guardar.
 - Miniaturas generadas en caché para el navegador de hojas.
 
 ---
@@ -154,7 +161,7 @@ Se toma de Obsidian la **estructura visual**, no su funcionalidad de notas.
 - **Sidebar derecha**: miniaturas de hojas. Colapsable.
 - **Barra de estado**: vault, libreta, página actual, zoom, estado de guardado.
 - **Tema oscuro por defecto** (con tema claro), colores via variables CSS, tipografía sans del sistema. Paneles redimensionables.
-- Atajos de teclado configurables.
+- Atajos de teclado configurables (`Ctrl+,` o el ícono de teclado en la ribbon): cada comando puede tener varios atajos; si uno ya estaba en uso, pasa al comando nuevo. Se guardan en este equipo, no en el vault. Los tooltips muestran el atajo actual.
 
 ---
 
@@ -182,7 +189,7 @@ Es la parte crítica. Se recomienda **Canvas 2D nativo + perfect-freehand**, sin
 
 | Pieza | Elección | Por qué |
 |---|---|---|
-| Geometría del trazo | **perfect-freehand** | Convierte puntos + presión en un contorno de tinta realista (afinado, suavizado, *streamline*). Es lo que usan tldraw y Excalidraw. |
+| Geometría del trazo | **Trazador propio** (`ink/geometry.ts`) | Cadena de discos unidos por tangentes sobre una línea central suavizada: punta siempre redonda, sin artefactos al levantar el lápiz. Reemplazó a perfect-freehand. |
 | Render | **Canvas 2D** con contexto `desynchronized: true` | Latencia mínima; no hace falta un scene graph porque no hay edición de objetos. |
 | Entrada | **Pointer Events** + `getCoalescedEvents()` + `getPredictedEvents()` | Presión/inclinación del stylus, todos los puntos intermedios y predicción para reducir latencia percibida. |
 | Plantillas | **SVG** generado desde la definición de la plantilla | Nítido en cualquier zoom; se rasteriza una vez como fondo. |
@@ -353,14 +360,16 @@ Regla: el módulo `ink/` es TypeScript puro, sin React. React solo monta el `<ca
 - Interfaz estilo Obsidian: ribbon, sidebars, pestañas, status bar, tema oscuro.
 
 ### Fase 2
-- Stickers.
-- Miniaturas de hojas en sidebar derecha.
-- Exportar PDF / PNG.
-- Paleta de comandos y atajos configurables.
-- Animación de paso de página.
+- ✅ Stickers (biblioteca en `stickers/`, pegar/arrastrar, ubicar, arrancar).
+- ✅ Miniaturas de hojas en sidebar derecha (`Ctrl+Shift+B`).
+- ✅ Exportar PDF / PNG.
+- ✅ Paleta de comandos y atajos configurables.
+- ✅ Más colores de hoja (incluidas oscuras), elegidos al crear la libreta.
+- ✅ Animación de paso de página.
+- ✅ Vista como lienzo con cámara: zoom y desplazamiento fluidos, una o dos hojas, zoom recordado por pestaña.
 
 ### Fase 3 (ideas)
-- Plantillas personalizadas por el usuario.
+- ✅ Plantillas personalizadas por el usuario (trama, separación, márgenes, línea de margen y encabezado).
 - Texturas de papel y de tinta (grano de lápiz).
 - Búsqueda por reconocimiento de escritura (OCR local).
 - Fotos de libretas reales importadas como hojas (escaneos como los de referencia).

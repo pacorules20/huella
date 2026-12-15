@@ -1,6 +1,9 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import * as vault from './vault'
 import { recentVaults, rememberVault } from './settings'
+import * as stickers from './stickers'
+import * as exporter from './exporter'
+import * as templates from './templates'
 
 /** Registra los handlers IPC. Los nombres coinciden con los del preload. */
 export function registerIpc(getWindow: () => BrowserWindow | null): void {
@@ -37,4 +40,26 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
   handle('notebook:loadPage', vault.loadPage)
   handle('notebook:savePage', vault.savePage)
   handle('notebook:deletePage', vault.deletePage)
+
+  handle('stickers:list', stickers.listStickers)
+  handle('stickers:read', stickers.readSticker)
+  handle('stickers:save', stickers.saveSticker)
+  handle('stickers:importFiles', async () => {
+    const win = getWindow()
+    const opts: Electron.OpenDialogOptions = {
+      title: 'Agregar stickers',
+      buttonLabel: 'Agregar',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Imágenes', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }]
+    }
+    const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    return res.canceled ? [] : stickers.importStickerFiles(res.filePaths)
+  })
+
+  handle('templates:list', templates.listTemplates)
+  handle('templates:save', templates.saveTemplate)
+  handle('templates:remove', templates.removeTemplate)
+
+  handle('export:saveFile', (bytes: Uint8Array, name: string) => exporter.saveFile(getWindow(), bytes, name))
+  handle('export:savePdf', (html: string, name: string) => exporter.savePdf(getWindow(), html, name))
 }

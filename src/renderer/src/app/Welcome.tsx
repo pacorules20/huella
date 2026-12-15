@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { FolderOpen } from 'lucide-react'
+import { Folder, FolderOpen } from 'lucide-react'
 import { api } from '../api'
 import { openVault, pickVault } from '../store/actions'
 
@@ -22,8 +22,11 @@ export function Welcome() {
             <div className="recent-title">Recientes</div>
             {recent.map((r) => (
               <button key={r} className="recent-item" onClick={() => openVault(r)} title={r}>
-                <strong>{r.split(/[\\/]/).pop()}</strong>
-                <span>{r}</span>
+                <Folder size={15} className="recent-icon" />
+                <span className="recent-text">
+                  <strong>{r.split(/[\\/]/).pop()}</strong>
+                  <span>{r}</span>
+                </span>
               </button>
             ))}
           </div>

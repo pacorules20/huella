@@ -20,11 +20,41 @@ export interface Stroke {
   createdAt: number
 }
 
-export type TemplateId = 'blank' | 'grid' | 'lined' | 'dots' | 'weekly' | 'cornell'
+export type TemplateId = 'blank' | 'grid' | 'lined' | 'dots' | 'weekly' | 'cornell' | 'custom'
 
 export interface TemplateRef {
   id: TemplateId
+  /** En `custom`, todos los parámetros de la plantilla (ver `shared/customTemplate.ts`). */
   options?: Record<string, number | string | boolean>
+}
+
+/**
+ * Plantilla armada por el usuario, guardada en la biblioteca del vault
+ * (`.huella/templates.json`). Cada hoja que la usa guarda una copia completa de los
+ * parámetros: borrarla o cambiarla en la biblioteca no toca las hojas ya hechas.
+ */
+export interface CustomTemplate {
+  id: string
+  name: string
+  ref: TemplateRef
+}
+
+/**
+ * Imagen pegada en la hoja. Mientras se coloca se puede mover, rotar y escalar;
+ * una vez pegada queda fija: solo se puede arrancar entera.
+ */
+export interface Sticker {
+  id: string
+  /** Nombre del archivo en la carpeta `stickers/` del vault. */
+  file: string
+  /** Centro, en mm de la hoja. */
+  x: Mm
+  y: Mm
+  w: Mm
+  h: Mm
+  /** Radianes. */
+  rotation: number
+  createdAt: number
 }
 
 export interface Page {
@@ -35,13 +65,21 @@ export interface Page {
   paperColor: string
   /** Solo se agregan trazos: el orden es el orden de pintado. */
   strokes: Stroke[]
+  /** Se dibujan sobre el papel, debajo de la tinta. */
+  stickers?: Sticker[]
 }
 
 export interface Notebook {
   version: 1
   id: string
   title: string
-  cover: { color: string }
+  cover: {
+    color: string
+    /** Imagen de la tapa (un archivo de la biblioteca `stickers/`); el color queda para el interior. */
+    image?: string
+    /** Stickers pegados en la tapa, en mm de la tapa (mismo tamaño que una hoja). */
+    stickers?: Sticker[]
+  }
   defaultTemplate: TemplateRef
   paperColor: string
   /** Ids de hoja, en orden. */
@@ -53,6 +91,8 @@ export interface Notebook {
 export interface NewNotebookOptions {
   title: string
   coverColor: string
+  /** Imagen elegida para la tapa, ya guardada en la biblioteca. */
+  coverImage?: string
   template: TemplateRef
   paperColor: string
   /** Cantidad de hojas con la que nace la libreta. */
@@ -96,6 +136,30 @@ export interface HuellaApi {
     savePage(path: VaultPath, page: Page): Promise<void>
     deletePage(path: VaultPath, pageId: string): Promise<void>
   }
+  stickers: {
+    /** Nombres de archivo de la biblioteca del vault (`stickers/`). */
+    list(): Promise<string[]>
+    read(file: string): Promise<Uint8Array>
+    /** Guarda una imagen en la biblioteca (sin duplicar) y devuelve su nombre. */
+    save(bytes: Uint8Array, ext: string): Promise<string>
+    /** Elegir imágenes del disco y sumarlas a la biblioteca. */
+    importFiles(): Promise<string[]>
+  }
+  templates: {
+    /** Plantillas propias del vault. */
+    list(): Promise<CustomTemplate[]>
+    /** Agrega o reemplaza (por id) y devuelve la plantilla como quedó guardada. */
+    save(t: CustomTemplate): Promise<CustomTemplate>
+    remove(id: string): Promise<void>
+  }
+  exporter: {
+    /** Pide dónde guardar y escribe el archivo. Devuelve la ruta, o `null` si se canceló. */
+    saveFile(bytes: Uint8Array, suggestedName: string): Promise<string | null>
+    /** Imprime a PDF un documento HTML (hojas en SVG) en una ventana oculta. */
+    savePdf(html: string, suggestedName: string): Promise<string | null>
+  }
 }
+
+export const STICKER_EXTS = ['png', 'jpg', 'jpeg', 'webp', 'gif'] as const
 
 export const NOTEBOOK_EXT = '.huella'

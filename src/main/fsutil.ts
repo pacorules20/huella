@@ -10,6 +10,13 @@ export async function writeAtomic(file: string, data: string): Promise<void> {
   await rename(tmp, file)
 }
 
+export async function writeAtomicBytes(file: string, data: Uint8Array): Promise<void> {
+  await mkdir(dirname(file), { recursive: true })
+  const tmp = `${file}.${randomUUID()}.tmp`
+  await writeFile(tmp, data)
+  await rename(tmp, file)
+}
+
 export async function readJson<T>(file: string): Promise<T | null> {
   try {
     return JSON.parse(await readFile(file, 'utf8')) as T

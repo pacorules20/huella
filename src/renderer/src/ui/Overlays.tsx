@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NewNotebookDialog } from '../features/notebook/NewNotebookDialog'
+import { TemplateEditor } from '../features/templates/TemplateEditor'
 import { useDialog, useMenu, useToasts, type Dialog } from '../store/ui'
 import { Modal } from './Modal'
 
@@ -11,6 +12,7 @@ export function Overlays() {
       {dialog?.kind === 'prompt' && <PromptDialog dialog={dialog} />}
       {dialog?.kind === 'confirm' && <ConfirmDialog dialog={dialog} />}
       {dialog?.kind === 'newNotebook' && <NewNotebookDialog onDone={dialog.resolve} />}
+      {dialog?.kind === 'template' && <TemplateEditor dialog={dialog} />}
       <ContextMenu />
       <Toasts />
     </>

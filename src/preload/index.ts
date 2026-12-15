@@ -32,6 +32,21 @@ const api: HuellaApi = {
     loadPage: call('notebook:loadPage'),
     savePage: call('notebook:savePage'),
     deletePage: call('notebook:deletePage')
+  },
+  stickers: {
+    list: call('stickers:list'),
+    read: call('stickers:read'),
+    save: call('stickers:save'),
+    importFiles: call('stickers:importFiles')
+  },
+  templates: {
+    list: call('templates:list'),
+    save: call('templates:save'),
+    remove: call('templates:remove')
+  },
+  exporter: {
+    saveFile: call('export:saveFile'),
+    savePdf: call('export:savePdf')
   }
 } as HuellaApi
 

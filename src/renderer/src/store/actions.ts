@@ -3,6 +3,7 @@ import { api, errorMessage } from '../api'
 import { flushSaves } from '../features/notebook/saver'
 import { askConfirm, askNewNotebook, askText, notify } from './ui'
 import { useVault, vaultState } from './vault'
+import { loadTemplates, useTemplates } from './templates'
 
 /** Corre una acción y muestra cualquier error como aviso, en vez de romper la UI. */
 async function guard<T>(fn: () => Promise<T>): Promise<T | undefined> {
@@ -25,7 +26,7 @@ export const openVault = (root: string) =>
   guard(async () => {
     await flushSaves()
     vaultState.reset(await api.vault.open(root))
-    await refreshTree()
+    await Promise.all([refreshTree(), loadTemplates()])
   })
 
 export const pickVault = () =>
@@ -39,6 +40,7 @@ export const closeVault = () =>
     await flushSaves()
     await api.vault.close()
     vaultState.reset(null)
+    useTemplates.setState({ list: [] })
   })
 
 export const newNotebook = (parent: VaultPath = '') =>

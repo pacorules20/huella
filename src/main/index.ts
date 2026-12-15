@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, Menu } from 'electron'
 import { join } from 'node:path'
 import { registerIpc } from './ipc'
 
@@ -10,7 +10,7 @@ function createWindow(): void {
     height: 960,
     minWidth: 900,
     minHeight: 600,
-    backgroundColor: '#1e1e1e',
+    backgroundColor: '#212124',
     title: 'Huella',
     autoHideMenuBar: true,
     webPreferences: {
@@ -30,6 +30,9 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+  // Sin el menú por defecto: sus atajos de zoom (Ctrl+= / Ctrl+-) agrandarían toda la interfaz
+  // en vez de la hoja. En macOS el menú hace falta para copiar/pegar y salir.
+  if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
   registerIpc(() => mainWindow)
   createWindow()
   app.on('activate', () => {

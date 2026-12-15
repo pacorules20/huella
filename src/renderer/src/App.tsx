@@ -7,10 +7,16 @@ import { Welcome } from './app/Welcome'
 import { Explorer } from './features/explorer/Explorer'
 import { NotebookView } from './features/notebook/NotebookView'
 import { flushSaves, hasPendingSaves } from './features/notebook/saver'
-import { newNotebook, openVault, refreshTree } from './store/actions'
+import { closeVault, newFolder, newNotebook, openVault, refreshTree } from './store/actions'
+import { installShortcuts, useCommandHandlers, useCommands, useShortcutHint } from './store/commands'
+import { usePlacing } from './features/stickers/placing'
+import { CommandPalette } from './features/commands/CommandPalette'
+import { ShortcutsDialog } from './features/commands/ShortcutsDialog'
 import { useDialog } from './store/ui'
+import { toggleTheme } from './store/theme'
 import { useVault, vaultState } from './store/vault'
 import { Overlays } from './ui/Overlays'
+import { StickerLibrary } from './features/stickers/StickerLibrary'
 
 export function App() {
   const info = useVault((s) => s.info)
@@ -38,31 +44,60 @@ export function App() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [])
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || useDialog.getState().dialog || !useVault.getState().info) return
-      const k = e.key.toLowerCase()
-      if (k === 'n') {
-        e.preventDefault()
-        void newNotebook()
-      } else if (k === 'b') {
-        e.preventDefault()
-        useVault.setState((s) => ({ explorerOpen: !s.explorerOpen }))
-      } else if (k === 'w') {
-        e.preventDefault()
-        const id = useVault.getState().activeTabId
-        if (id) vaultState.closeTab(id)
-      }
+  // Atajos de teclado: un solo escucha para toda la app (ver store/commands.ts).
+  useEffect(
+    () =>
+      installShortcuts(() => {
+        const c = useCommands.getState()
+        const p = usePlacing.getState()
+        // Con un diálogo abierto, las teclas son del diálogo.
+        return !!useDialog.getState().dialog || c.paletteOpen || c.shortcutsOpen || p.libraryOpen
+      }),
+    []
+  )
+
+  useCommandHandlers(() => {
+    const hasVault = () => !!useVault.getState().info
+    const switchTab = (dir: 1 | -1) => {
+      const { tabs, activeTabId } = useVault.getState()
+      if (tabs.length < 2) return
+      const i = tabs.findIndex((t) => t.id === activeTabId)
+      useVault.setState({ activeTabId: tabs[(i + dir + tabs.length) % tabs.length].id })
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+    return [
+      { id: 'app.palette', run: () => useCommands.setState({ paletteOpen: true }) },
+      { id: 'app.shortcuts', run: () => useCommands.setState({ shortcutsOpen: true }) },
+      { id: 'vault.switch', run: () => void closeVault(), enabled: hasVault },
+      { id: 'notebook.new', run: () => void newNotebook(), enabled: hasVault },
+      { id: 'folder.new', run: () => void newFolder(), enabled: hasVault },
+      {
+        id: 'tab.close',
+        run: () => {
+          const id = useVault.getState().activeTabId
+          if (id) vaultState.closeTab(id)
+        },
+        enabled: () => !!useVault.getState().activeTabId
+      },
+      { id: 'tab.next', run: () => switchTab(1), enabled: () => useVault.getState().tabs.length > 1 },
+      { id: 'tab.prev', run: () => switchTab(-1), enabled: () => useVault.getState().tabs.length > 1 },
+      {
+        id: 'view.explorer',
+        run: () => useVault.setState((s) => ({ explorerOpen: !s.explorerOpen })),
+        enabled: hasVault
+      },
+      { id: 'view.pages', run: () => useVault.setState((s) => ({ pagesOpen: !s.pagesOpen })), enabled: hasVault },
+      { id: 'view.theme', run: toggleTheme },
+      { id: 'stickers.library', run: () => usePlacing.setState({ libraryOpen: true }), enabled: hasVault }
+    ]
+  })
 
   if (booting) return <div className="app" />
 
   return (
     <div className="app">
       {info ? <Workspace /> : <Welcome />}
+      <CommandPalette />
+      <ShortcutsDialog />
       <Overlays />
     </div>
   )
@@ -80,16 +115,18 @@ function Workspace() {
         {tab ? <NotebookView key={tab.id} tab={tab} /> : <EmptyState />}
         <StatusBar />
       </main>
+      <StickerLibrary />
     </div>
   )
 }
 
 function EmptyState() {
+  const hint = useShortcutHint('notebook.new')
   return (
     <div className="empty-state">
-      <p>Abrí una libreta desde el explorador</p>
-      <button className="btn" onClick={() => newNotebook()}>
-        Nueva libreta <kbd>Ctrl+N</kbd>
+      <p>Elegí una libreta en el explorador o empezá una nueva.</p>
+      <button className="btn primary" onClick={() => newNotebook()}>
+        Nueva libreta {hint && <kbd>{hint.slice(2, -1)}</kbd>}
       </button>
     </div>
   )

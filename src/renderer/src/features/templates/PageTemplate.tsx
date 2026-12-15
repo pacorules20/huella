@@ -1,5 +1,7 @@
-import { useId, type ReactNode } from 'react'
+import { memo, useId, type ReactNode } from 'react'
 import { A4, type TemplateRef } from '@shared/types'
+import { customArea, customOptions } from '@shared/customTemplate'
+import { templateInk, type TemplateInk } from './templates'
 
 interface Props {
   template: TemplateRef
@@ -7,38 +9,37 @@ interface Props {
   className?: string
 }
 
-const LINE = '#b9c7d3'
-const MARGIN_LINE = '#e3a7a7'
-const LABEL = '#9aa7b3'
 const W = 0.14 // grosor de línea, mm
 
 /** Fondo de una hoja A4, en SVG con unidades en mm: nítido a cualquier zoom. */
-export function PageTemplate({ template, paperColor, className = 'page-template' }: Props) {
+export const PageTemplate = memo(function PageTemplate({ template, paperColor, className = 'page-template' }: Props) {
   // Ids únicos por instancia: dos hojas con la misma plantilla no comparten <pattern>.
-  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "")
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   return (
     <svg className={className} viewBox={`0 0 ${A4.w} ${A4.h}`} preserveAspectRatio="none">
       <rect width={A4.w} height={A4.h} fill={paperColor} />
-      {renderTemplate(template, uid)}
+      {renderTemplate(template, uid, templateInk(paperColor))}
     </svg>
   )
-}
+})
 
-function renderTemplate(t: TemplateRef, uid: string): ReactNode {
+function renderTemplate(t: TemplateRef, uid: string, c: TemplateInk): ReactNode {
   const spacing = Number(t.options?.spacing ?? 5)
   switch (t.id) {
     case 'blank':
       return null
     case 'grid':
-      return <Grid spacing={spacing} uid={uid} />
+      return <Grid spacing={spacing} uid={uid} c={c} />
     case 'dots':
-      return <Dots spacing={spacing} uid={uid} />
+      return <Dots spacing={spacing} uid={uid} c={c} />
     case 'lined':
-      return <Lined spacing={spacing} />
+      return <Lined spacing={spacing} c={c} />
     case 'weekly':
-      return <Weekly />
+      return <Weekly c={c} />
     case 'cornell':
-      return <Cornell spacing={spacing} />
+      return <Cornell spacing={spacing} c={c} />
+    case 'custom':
+      return <Custom t={t} uid={uid} c={c} />
   }
 }
 
@@ -49,23 +50,23 @@ function frame(spacing: number) {
   return { mx, my, w: A4.w - 2 * mx, h: A4.h - 2 * my }
 }
 
-function Grid({ spacing, uid }: { spacing: number; uid: string }) {
+function Grid({ spacing, uid, c }: { spacing: number; uid: string; c: TemplateInk }) {
   const { mx, my, w, h } = frame(spacing)
   const id = `grid${uid}`
   return (
     <>
       <defs>
         <pattern id={id} x={mx} y={my} width={spacing} height={spacing} patternUnits="userSpaceOnUse">
-          <path d={`M ${spacing} 0 L 0 0 0 ${spacing}`} fill="none" stroke={LINE} strokeWidth={W} />
+          <path d={`M ${spacing} 0 L 0 0 0 ${spacing}`} fill="none" stroke={c.line} strokeWidth={W} />
         </pattern>
       </defs>
       <rect x={mx} y={my} width={w} height={h} fill={`url(#${id})`} />
-      <rect x={mx} y={my} width={w} height={h} fill="none" stroke={LINE} strokeWidth={W} />
+      <rect x={mx} y={my} width={w} height={h} fill="none" stroke={c.line} strokeWidth={W} />
     </>
   )
 }
 
-function Dots({ spacing, uid }: { spacing: number; uid: string }) {
+function Dots({ spacing, uid, c }: { spacing: number; uid: string; c: TemplateInk }) {
   const { mx, my, w, h } = frame(spacing)
   const id = `dots${uid}`
   return (
@@ -79,7 +80,7 @@ function Dots({ spacing, uid }: { spacing: number; uid: string }) {
           height={spacing}
           patternUnits="userSpaceOnUse"
         >
-          <circle cx={spacing / 2} cy={spacing / 2} r={0.32} fill="#9fb0bf" />
+          <circle cx={spacing / 2} cy={spacing / 2} r={0.32} fill={c.dot} />
         </pattern>
       </defs>
       <rect x={mx - spacing / 2} y={my - spacing / 2} width={w + spacing} height={h + spacing} fill={`url(#${id})`} />
@@ -87,7 +88,7 @@ function Dots({ spacing, uid }: { spacing: number; uid: string }) {
   )
 }
 
-function hLines(from: number, to: number, spacing: number, x1: number, x2: number, color = LINE) {
+function hLines(from: number, to: number, spacing: number, x1: number, x2: number, color: string) {
   const lines: ReactNode[] = []
   for (let y = from; y <= to + 0.01; y += spacing) {
     lines.push(<line key={y} x1={x1} x2={x2} y1={y} y2={y} stroke={color} strokeWidth={W} />)
@@ -95,11 +96,11 @@ function hLines(from: number, to: number, spacing: number, x1: number, x2: numbe
   return lines
 }
 
-function Lined({ spacing }: { spacing: number }) {
+function Lined({ spacing, c }: { spacing: number; c: TemplateInk }) {
   return (
     <>
-      {hLines(28, A4.h - 12, spacing, 0, A4.w)}
-      <line x1={25} x2={25} y1={0} y2={A4.h} stroke={MARGIN_LINE} strokeWidth={0.25} />
+      {hLines(28, A4.h - 12, spacing, 0, A4.w, c.line)}
+      <line x1={25} x2={25} y1={0} y2={A4.h} stroke={c.margin} strokeWidth={0.25} />
     </>
   )
 }
@@ -107,40 +108,87 @@ function Lined({ spacing }: { spacing: number }) {
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
 
 /** Agenda semanal: una franja por día con la etiqueta al margen, como las libretas de referencia. */
-function Weekly() {
+function Weekly({ c }: { c: TemplateInk }) {
   const top = 30
   const bottom = A4.h - 10
   const row = (bottom - top) / DAYS.length
   return (
     <>
-      <line x1={12} x2={A4.w - 12} y1={18} y2={18} stroke={LINE} strokeWidth={W} />
+      <line x1={12} x2={A4.w - 12} y1={18} y2={18} stroke={c.line} strokeWidth={W} />
       {DAYS.map((d, i) => {
         const y = top + i * row
         return (
           <g key={d}>
-            <line x1={0} x2={A4.w} y1={y} y2={y} stroke={LINE} strokeWidth={W * 1.4} />
-            <text x={4} y={y + row - 3} fontSize={3} fill={LABEL} fontFamily="system-ui, sans-serif" letterSpacing={0.3}>
+            <line x1={0} x2={A4.w} y1={y} y2={y} stroke={c.line} strokeWidth={W * 1.4} />
+            <text
+              x={4}
+              y={y + row - 3}
+              fontSize={3}
+              fill={c.label}
+              fontFamily="system-ui, sans-serif"
+              letterSpacing={0.3}
+            >
               {d}
             </text>
           </g>
         )
       })}
-      <line x1={0} x2={A4.w} y1={bottom} y2={bottom} stroke={LINE} strokeWidth={W * 1.4} />
+      <line x1={0} x2={A4.w} y1={bottom} y2={bottom} stroke={c.line} strokeWidth={W * 1.4} />
     </>
   )
 }
 
 /** Cornell: columna de claves a la izquierda, notas a la derecha y resumen abajo. */
-function Cornell({ spacing }: { spacing: number }) {
+function Cornell({ spacing, c }: { spacing: number; c: TemplateInk }) {
   const header = 28
   const summary = A4.h - 60
   const cue = 62
   return (
     <>
-      <line x1={0} x2={A4.w} y1={header} y2={header} stroke={LINE} strokeWidth={W * 2} />
-      <line x1={cue} x2={cue} y1={header} y2={summary} stroke={LINE} strokeWidth={W * 2} />
-      <line x1={0} x2={A4.w} y1={summary} y2={summary} stroke={LINE} strokeWidth={W * 2} />
-      {hLines(header + spacing, summary - spacing / 2, spacing, cue + 4, A4.w - 10, '#d3dce4')}
+      <line x1={0} x2={A4.w} y1={header} y2={header} stroke={c.line} strokeWidth={W * 2} />
+      <line x1={cue} x2={cue} y1={header} y2={summary} stroke={c.line} strokeWidth={W * 2} />
+      <line x1={0} x2={A4.w} y1={summary} y2={summary} stroke={c.line} strokeWidth={W * 2} />
+      {hLines(header + spacing, summary - spacing / 2, spacing, cue + 4, A4.w - 10, c.lineSoft)}
+    </>
+  )
+}
+
+/** Plantilla propia: trama dentro de los márgenes, más margen vertical y encabezado. */
+function Custom({ t, uid, c }: { t: TemplateRef; uid: string; c: TemplateInk }) {
+  const o = customOptions(t)
+  const { x0, y0, x1, y1 } = customArea(o)
+  const s = o.spacing
+  const id = `custom${uid}`
+  const w = x1 - x0
+  const h = y1 - y0
+  return (
+    <>
+      {o.pattern === 'grid' && w > 0 && h > 0 && (
+        <>
+          <defs>
+            <pattern id={id} x={x0} y={y0} width={s} height={s} patternUnits="userSpaceOnUse">
+              <path d={`M ${s} 0 L 0 0 0 ${s}`} fill="none" stroke={c.line} strokeWidth={W} />
+            </pattern>
+          </defs>
+          <rect x={x0} y={y0} width={w} height={h} fill={`url(#${id})`} />
+          <rect x={x0} y={y0} width={w} height={h} fill="none" stroke={c.line} strokeWidth={W} />
+        </>
+      )}
+      {o.pattern === 'dots' && (
+        <>
+          <defs>
+            <pattern id={id} x={x0 - s / 2} y={y0 - s / 2} width={s} height={s} patternUnits="userSpaceOnUse">
+              <circle cx={s / 2} cy={s / 2} r={0.32} fill={c.dot} />
+            </pattern>
+          </defs>
+          <rect x={x0 - s / 2} y={y0 - s / 2} width={w + s} height={h + s} fill={`url(#${id})`} />
+        </>
+      )}
+      {o.pattern === 'lines' && hLines(y0 + s, y1, s, x0, x1, c.line)}
+      {o.header > 0 && <line x1={0} x2={A4.w} y1={o.header} y2={o.header} stroke={c.line} strokeWidth={W * 2} />}
+      {o.marginLine > 0 && (
+        <line x1={o.marginLine} x2={o.marginLine} y1={0} y2={A4.h} stroke={c.margin} strokeWidth={0.25} />
+      )}
     </>
   )
 }
