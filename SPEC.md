@@ -93,6 +93,7 @@ Principios que guían cada decisión:
 | **Lapicera** | Trazo con presión. 3 grosores fijos (fino / medio / grueso). |
 | **Lápiz** | Trazo más fino y algo texturado/translúcido, para bocetos como los de las referencias. |
 | **Fibrón** | Grueso, punta pareja y tinta casi opaca, para títulos y rellenos. 3 grosores (2,4 / 3,6 / 5,5 mm). Atajo `B`. |
+| **Texto** | Escribir con el teclado: clic en la hoja, tipear (Enter = renglón nuevo) y Esc, Ctrl+Enter o clic afuera para dejarlo. Usa el color elegido y 3 tamaños de letra (4 / 6 / 9 mm). Una vez puesto queda como la tinta: no se edita ni se mueve, la goma lo borra y `Ctrl+Z` lo deshace. Atajo `T`. |
 | **Resaltador** | Semitransparente, punta ancha, se dibuja "por debajo" de la tinta. |
 | **Borrador** | Borra como una goma: lo que pasa por debajo desaparece (borrado por área, no por objeto). 2 tamaños. |
 
@@ -108,7 +109,6 @@ Principios que guían cada decisión:
 - Capas.
 - Editar un trazo después de dibujado.
 - Formas automáticas / "reconocimiento de figuras".
-- Cuadros de texto tipeado.
 
 **Deshacer:**
 

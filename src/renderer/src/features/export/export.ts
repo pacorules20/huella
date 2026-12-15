@@ -4,6 +4,7 @@ import { A4, type Page, type Stroke } from '@shared/types'
 import { api, errorMessage } from '../../api'
 import { notify } from '../../store/ui'
 import { strokeSvgPath } from '../ink/geometry'
+import { textSvg } from '../ink/text'
 import { LOOKS, pageLayers, preloadStickers, renderPage, segmentStrokes } from '../ink/render'
 import { imageKey, loadSticker, photoBorder, photoSize, stickerDataUrl } from '../stickers/images'
 import { PageTemplate } from '../templates/PageTemplate'
@@ -125,6 +126,10 @@ function inkSvg(strokes: readonly Stroke[], uid: string): string {
   let content = ''
   let m = 0
   for (const s of strokes) {
+    if (s.tool === 'text') {
+      if (s.text) content += textSvg(s, ` fill="${esc(s.color)}"`)
+      continue
+    }
     const d = strokeSvgPath(s, s.points)
     if (!d) continue
     if (s.tool === 'eraser') {

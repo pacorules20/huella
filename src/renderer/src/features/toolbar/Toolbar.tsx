@@ -13,6 +13,7 @@ import {
   Slash,
   Square,
   Triangle,
+  Type,
   Undo2
 } from 'lucide-react'
 import type { Tool } from '@shared/types'
@@ -25,6 +26,7 @@ const TOOLS: { tool: Tool; icon: ReactNode; command: CommandId }[] = [
   { tool: 'pencil', icon: <Pencil size={18} />, command: 'tool.pencil' },
   { tool: 'marker', icon: <Brush size={18} />, command: 'tool.marker' },
   { tool: 'highlighter', icon: <Highlighter size={18} />, command: 'tool.highlighter' },
+  { tool: 'text', icon: <Type size={18} />, command: 'tool.text' },
   { tool: 'eraser', icon: <Eraser size={18} />, command: 'tool.eraser' }
 ]
 const SHAPES: { kind: ShapeKind; icon: ReactNode }[] = [
@@ -110,13 +112,19 @@ export function Toolbar({ onUndo }: { onUndo: () => void }) {
           <button
             key={s}
             className={`tb-btn ${sizeIndex[tool] === i ? 'active' : ''}`}
-            title={`Grosor ${i + 1}` + hint(SIZE_COMMANDS[i])}
+            title={(tool === 'text' ? ['Letra chica', 'Letra mediana', 'Letra grande'][i] : `Grosor ${i + 1}`) + hint(SIZE_COMMANDS[i])}
             onClick={() => setSize(i)}
           >
-            <span
-              className={`tb-size ${tool === 'eraser' ? 'ring' : ''}`}
-              style={{ width: 4 + (s / maxSize) * 12, height: 4 + (s / maxSize) * 12 }}
-            />
+            {tool === 'text' ? (
+              <span className="tb-letter" style={{ fontSize: 9 + (s / maxSize) * 9 }}>
+                A
+              </span>
+            ) : (
+              <span
+                className={`tb-size ${tool === 'eraser' ? 'ring' : ''}`}
+                style={{ width: 4 + (s / maxSize) * 12, height: 4 + (s / maxSize) * 12 }}
+              />
+            )}
           </button>
         ))}
       </div>

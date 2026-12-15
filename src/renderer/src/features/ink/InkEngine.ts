@@ -147,6 +147,11 @@ export class InkEngine {
    * En la tapa cerrada, tocar abre la libreta y arrastrar escribe.
    */
   onTap: (() => void) | null = null
+  /**
+   * Con la herramienta de texto, un clic sobre una hoja pide escribir ahí (mm de la hoja).
+   * Sin esto (la tapa por fuera), el clic cuenta como un toque.
+   */
+  onText: ((page: Page, slotX: Mm, x: Mm, y: Mm) => void) | null = null
 
   constructor(
     private readonly host: HTMLElement,
@@ -210,6 +215,17 @@ export class InkEngine {
       }
     }
     return null
+  }
+
+  /** Agrega un texto ya escrito a una hoja: queda como el último trazo (se puede deshacer). */
+  addText(page: Page, stroke: Stroke): void {
+    const slot = this.slots.find((s) => s.page === page)
+    if (!slot || this.active) return
+    page.strokes.push(stroke)
+    slot.cache = null
+    this.renderInk('sharp')
+    this.undoable = { slot, stroke }
+    this.onChange(page)
   }
 
   /** Avisa que una hoja cambió fuera del motor (stickers): se guarda y se repinta. */
@@ -592,7 +608,7 @@ export class InkEngine {
     // Botones y paneles que flotan sobre la hoja no dibujan.
     if (
       (e.target as Element | null)?.closest?.(
-        '.view-controls, .sticker-placer-layer, .flip-layer, .page-footers, .half > *, .ruler'
+        '.view-controls, .sticker-placer-layer, .flip-layer, .page-footers, .half > *, .ruler, .text-editor'
       )
     )
       return
@@ -609,13 +625,19 @@ export class InkEngine {
     }
 
     e.preventDefault()
+    const t = this.getTool(intent === 'eraser' ? 'eraser' : undefined)
+    if (t.tool === 'text') {
+      this.rect = null
+      if (this.onText) this.onText(slot.page, slot.x, x - slot.x, y)
+      else this.onTap?.()
+      return
+    }
     try {
       // Así el trazo sigue aunque el lápiz salga de la hoja.
       this.host.setPointerCapture(e.pointerId)
     } catch {
       // El puntero ya no está activo: se dibuja igual, sin captura.
     }
-    const t = this.getTool(intent === 'eraser' ? 'eraser' : undefined)
     // Con la regla a la vista, un trazo a mano que arranca junto a su borde sale recto.
     let edge: ActiveStroke['edge']
     const ruler = useRuler.getState()

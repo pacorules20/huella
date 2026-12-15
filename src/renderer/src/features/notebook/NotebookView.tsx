@@ -293,6 +293,7 @@ export function NotebookView({ tab }: { tab: Tab }) {
       { id: 'tool.pen', run: () => setTool('pen') },
       { id: 'tool.pencil', run: () => setTool('pencil') },
       { id: 'tool.marker', run: () => setTool('marker') },
+      { id: 'tool.text', run: () => setTool('text') },
       { id: 'tool.highlighter', run: () => setTool('highlighter') },
       { id: 'tool.eraser', run: () => setTool('eraser') },
       { id: 'tool.hand', run: () => useTools.getState().setMode('hand') },

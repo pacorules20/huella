@@ -29,7 +29,9 @@ export const SIZES: Record<Tool, Mm[]> = {
   pencil: [0.3, 0.55, 0.9],
   marker: [2.4, 3.6, 5.5],
   highlighter: [4, 6, 9],
-  eraser: [4, 10]
+  eraser: [4, 10],
+  /** Tamaño de la letra: ~11, 17 y 25 pt. */
+  text: [4, 6, 9]
 }
 
 export const TOOL_LABELS: Record<Tool, string> = {
@@ -37,7 +39,8 @@ export const TOOL_LABELS: Record<Tool, string> = {
   pencil: 'Lápiz',
   marker: 'Fibrón',
   highlighter: 'Resaltador',
-  eraser: 'Goma'
+  eraser: 'Goma',
+  text: 'Texto'
 }
 
 /**
@@ -78,11 +81,12 @@ export const useTools = create<ToolsStore>((set, get) => ({
   tool: 'pen',
   inkColor: INK_COLORS[0].value,
   highlighterColor: HIGHLIGHTER_COLORS[0].value,
-  sizeIndex: { pen: 1, pencil: 1, marker: 1, highlighter: 1, eraser: 0 },
+  sizeIndex: { pen: 1, pencil: 1, marker: 1, highlighter: 1, eraser: 0, text: 0 },
   canUndo: false,
   // Las formas se dibujan con tinta: con la goma en la mano, pasan a la lapicera.
-  setMode: (mode) => set(mode === 'shape' && get().tool === 'eraser' ? { mode, tool: 'pen' } : { mode }),
-  setShape: (shape) => set({ shape, mode: 'shape', tool: get().tool === 'eraser' ? 'pen' : get().tool }),
+  // Las formas se dibujan con tinta: con la goma o el texto en la mano, pasan a la lapicera.
+  setMode: (mode) => set(mode === 'shape' && !inks(get().tool) ? { mode, tool: 'pen' } : { mode }),
+  setShape: (shape) => set({ shape, mode: 'shape', tool: inks(get().tool) ? get().tool : 'pen' }),
   setTool: (tool) => set({ tool, mode: 'ink' }),
   setColor: (color) => {
     const { tool } = get()
@@ -98,6 +102,11 @@ export const useTools = create<ToolsStore>((set, get) => ({
   setCanUndo: (canUndo) => set({ canUndo })
 }))
 
+/** Herramientas que dejan un trazo a mano (las que sirven para dibujar formas). */
+function inks(tool: Tool): boolean {
+  return tool !== 'eraser' && tool !== 'text'
+}
+
 export function colorsFor(tool: Tool) {
   return tool === 'highlighter' ? HIGHLIGHTER_COLORS : INK_COLORS
 }
@@ -111,6 +120,6 @@ export function currentToolState(override?: 'eraser'): ToolState {
   const tool = override ?? s.tool
   const size = SIZES[tool][s.sizeIndex[tool]]
   const color = tool === 'highlighter' ? s.highlighterColor : tool === 'eraser' ? '#000' : s.inkColor
-  const shape = s.mode === 'shape' && !override && tool !== 'eraser' ? s.shape : undefined
+  const shape = s.mode === 'shape' && !override && inks(tool) ? s.shape : undefined
   return { tool, color, size, shape }
 }

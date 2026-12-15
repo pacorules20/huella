@@ -3,7 +3,7 @@ export type Mm = number
 
 export const A4 = { w: 210, h: 297 } as const
 
-export type Tool = 'pen' | 'pencil' | 'marker' | 'highlighter' | 'eraser'
+export type Tool = 'pen' | 'pencil' | 'marker' | 'highlighter' | 'eraser' | 'text'
 
 /** [x, y, presión 0..1] */
 export type InkPoint = [x: Mm, y: Mm, pressure: number]
@@ -15,6 +15,11 @@ export interface Stroke {
   /** Diámetro base, en mm. */
   size: Mm
   points: InkPoint[]
+  /**
+   * Solo con `tool: 'text'`: lo escrito con el teclado (`\n` entre líneas). `points[0]` es la
+   * esquina de arriba a la izquierda y `size` el tamaño de la letra (ver `ink/text.ts`).
+   */
+  text?: string
   /** Si el trazo vino de un dispositivo sin presión real (mouse, dedo). */
   simulated: boolean
   createdAt: number

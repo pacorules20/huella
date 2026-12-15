@@ -3,6 +3,7 @@ import { drawTemplate, type MmRect } from '../templates/drawTemplate'
 import { drawPhoto, imageKey, loadSticker, stickerImage } from '../stickers/images'
 import { addDiscs, strokeDiscs } from './geometry'
 import { pencilFill } from './texture'
+import { fillText, textBox } from './text'
 
 /** Dibujo de una hoja, compartido por el motor, las miniaturas y la exportación. */
 
@@ -14,7 +15,8 @@ export const LOOKS: Record<Tool, { alpha: number; composite: GlobalCompositeOper
   marker: { alpha: 0.94, composite: 'source-over' },
   // multiply: el resaltador queda "por debajo" de la tinta, como en papel.
   highlighter: { alpha: 0.45, composite: 'multiply' },
-  eraser: { alpha: 1, composite: 'destination-out' }
+  eraser: { alpha: 1, composite: 'destination-out' },
+  text: { alpha: 1, composite: 'source-over' }
 }
 
 /** Geometría de cada trazo, calculada una sola vez (lo caro es armar los discos, no rellenar). */
@@ -22,6 +24,11 @@ const geometries = new WeakMap<Stroke, { path: Path2D; box: MmRect }>()
 
 export function strokeGeometry(stroke: Stroke): { path: Path2D; box: MmRect } {
   let g = geometries.get(stroke)
+  if (!g && stroke.tool === 'text') {
+    // El texto no es un contorno: se dibuja con `fillText`; acá solo importa su caja.
+    g = { path: new Path2D(), box: textBox(stroke) }
+    geometries.set(stroke, g)
+  }
   if (!g) {
     const discs = strokeDiscs(stroke, stroke.points)
     const path = new Path2D()
@@ -52,7 +59,8 @@ export function drawStrokes(ctx: CanvasRenderingContext2D, strokes: readonly Str
     ctx.globalCompositeOperation = look.composite
     ctx.globalAlpha = look.alpha
     ctx.fillStyle = inkFill(ctx, stroke)
-    ctx.fill(path)
+    if (stroke.tool === 'text') fillText(ctx, stroke)
+    else ctx.fill(path)
   }
   ctx.restore()
 }

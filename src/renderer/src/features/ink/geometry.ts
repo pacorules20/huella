@@ -22,7 +22,7 @@ export interface Disc {
 }
 
 /** Cuánto afecta la presión al grosor: 0 = nada, 1 = de cero al grosor completo. */
-const THINNING: Record<Tool, number> = { pen: 0.55, pencil: 0.4, marker: 0.12, highlighter: 0, eraser: 0 }
+const THINNING: Record<Tool, number> = { pen: 0.55, pencil: 0.4, marker: 0.12, highlighter: 0, eraser: 0, text: 0 }
 
 function radiusFor(stroke: StrokeLike, pressure: number): Mm {
   const t = THINNING[stroke.tool]

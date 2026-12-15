@@ -152,6 +152,7 @@ export const COMMANDS = [
   { id: 'view.theme', name: 'Cambiar entre tema día y noche', group: 'Vista' },
   { id: 'tool.pen', name: 'Lapicera', group: 'Herramientas', keys: ['P'] },
   { id: 'tool.pencil', name: 'Lápiz', group: 'Herramientas', keys: ['L'] },
+  { id: 'tool.text', name: 'Texto (escribir con el teclado)', group: 'Herramientas', keys: ['T'] },
   { id: 'tool.marker', name: 'Fibrón grueso', group: 'Herramientas', keys: ['B'] },
   {
     id: 'tool.highlighter',

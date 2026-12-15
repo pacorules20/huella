@@ -20,7 +20,8 @@ export function useInkCursor(
   const sizeIndex = useTools((s) => s.sizeIndex)
   const style = usePen((s) => s.cursor)
   const erasing = mode === 'ink' && tool === 'eraser'
-  const shown = erasing || (mode !== 'hand' && style === 'circle')
+  // Con el texto, el puntero de texto del sistema (el círculo no dice nada ahí).
+  const shown = erasing || (mode !== 'hand' && style === 'circle' && !(mode === 'ink' && tool === 'text'))
 
   const update = useCallback(() => {
     const el = cursorRef.current

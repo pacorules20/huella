@@ -24,6 +24,8 @@ import { useCommandHandlers } from '../../store/commands'
 import { penIntent, usePen } from '../../store/pen'
 import { StickerPlacer, type PlacedSticker } from '../stickers/StickerPlacer'
 import { Ruler } from '../ruler/Ruler'
+import { TextEditor, type TextDraft } from '../text/TextEditor'
+import { TEXT_LINE_HEIGHT } from '../ink/text'
 import { useRuler } from '../ruler/rulerState'
 
 export interface SpreadSide {
@@ -135,6 +137,31 @@ export function Spread({
   const mode = useTools((s) => s.mode)
   const rulerOn = useRuler((s) => s.on)
   const engineRef = useRef<InkEngine | null>(null)
+  /** Texto que se está escribiendo con el teclado: dónde, y en qué hoja queda. */
+  const [textDraft, setTextDraft] = useState<(TextDraft & { page: Page; slotX: number }) | null>(null)
+  const draftRef = useRef(textDraft)
+  draftRef.current = textDraft
+  const draftText = useRef('')
+  /** Pone en la hoja lo escrito (si hay algo) y cierra el cuadro. */
+  const commitText = useCallback(() => {
+    const d = draftRef.current
+    if (!d) return
+    draftRef.current = null
+    const text = draftText.current.replace(/\s+$/, '')
+    draftText.current = ''
+    setTextDraft(null)
+    if (!text.trim()) return
+    engineRef.current?.addText(d.page, {
+      id: crypto.randomUUID(),
+      tool: 'text',
+      color: d.color,
+      size: d.size,
+      points: [[round2(d.x - d.slotX), round2(d.y), 1]],
+      text,
+      simulated: false,
+      createdAt: Date.now()
+    })
+  }, [])
   const onPageChangeRef = useRef(onPageChange)
   onPageChangeRef.current = onPageChange
 
@@ -304,17 +331,26 @@ export function Spread({
     useTools.getState().setCanUndo(false)
     engineRef.current = engine
     engine.enabled = !usePlacing.getState().placing
+    // Texto: el clic queda a la mitad del primer renglón.
+    engine.onText = (page, slotX, x, y) => {
+      commitText()
+      const { color, size } = currentToolState()
+      draftText.current = ''
+      setTextDraft({ page, slotX, x: x + slotX, y: y - (size * TEXT_LINE_HEIGHT) / 2, size, color })
+    }
     onEngine(engine)
     engine.setRange(...RANGE[viewRef.current])
     engine.setCamera(screenCamera(), true)
     if (size.current.w) engine.setSize(size.current.w, size.current.h)
 
     return () => {
+      // Lo que se estaba escribiendo no se pierde al pasar de hoja.
+      commitText()
       detach()
       engineRef.current = null
       onEngine(null)
     }
-  }, [leftPage, rightPage, onEngine, screenCamera])
+  }, [leftPage, rightPage, onEngine, screenCamera, commitText])
 
   // Tamaño de la vista.
   useLayoutEffect(() => {
@@ -500,7 +536,7 @@ export function Spread({
       const hand =
         useTools.getState().mode === 'hand' &&
         e.button === 0 &&
-        !(e.target as Element | null)?.closest?.('.ruler, .view-controls, .sticker-placer-layer, .half > *')
+        !(e.target as Element | null)?.closest?.('.ruler, .view-controls, .sticker-placer-layer, .half > *, .text-editor')
       if (!spaceHeld && !hand && !(pen ? penIntent(e) === 'pan' : e.button === 1)) return
       if (engineRef.current?.drawing) return
       e.preventDefault()
@@ -736,6 +772,15 @@ export function Spread({
         />
       )}
       {rulerOn && <Ruler getCamera={screenCamera} subscribe={subscribeCamera} />}
+      {textDraft && (
+        <TextEditor
+          draft={textDraft}
+          getCamera={screenCamera}
+          subscribe={subscribeCamera}
+          onInput={(t) => (draftText.current = t)}
+          onDone={commitText}
+        />
+      )}
       <div
         className={`eraser-cursor ${inkCursor.ring ? 'ink-ring' : ''}`}
         ref={cursorRef}
