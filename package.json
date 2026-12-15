@@ -1,6 +1,6 @@
 {
   "name": "huella",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Libretas digitales para escribir a mano",
   "private": true,
   "type": "module",
