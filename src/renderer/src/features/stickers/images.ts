@@ -1,10 +1,18 @@
+import type { Sticker } from '@shared/types'
 import { useEffect, useState } from 'react'
 import { api } from '../../api'
 
 /**
- * Imágenes de stickers ya decodificadas, por nombre de archivo de la biblioteca.
+ * Imágenes de stickers y fotos ya decodificadas, por clave (ver `imageKey`).
  * El dibujo es sincrónico: si una imagen todavía no está, se pide y al llegar se avisa.
  */
+
+/** Clave de una imagen: el nombre de archivo de un sticker, o `photo:` + el de una foto. */
+export const imageKey = (s: Pick<Sticker, 'file' | 'kind'>) => (s.kind === 'photo' ? `photo:${s.file}` : s.file)
+
+/** Los bytes de una imagen, de la biblioteca de stickers o de las fotos según su clave. */
+export const readImage = (key: string) =>
+  key.startsWith('photo:') ? api.photos.read(key.slice(6)) : api.stickers.read(key)
 
 const bitmaps = new Map<string, ImageBitmap>()
 const pending = new Map<string, Promise<ImageBitmap>>()
@@ -19,8 +27,7 @@ export function loadSticker(file: string): Promise<ImageBitmap> {
   if (ready) return Promise.resolve(ready)
   let p = pending.get(file)
   if (!p) {
-    p = api.stickers
-      .read(file)
+    p = readImage(file)
       .then((bytes) => createImageBitmap(new Blob([bytes as BlobPart], { type: mimeOf(file) })))
       .then((bmp) => {
         bitmaps.set(file, bmp)
@@ -52,7 +59,7 @@ export function onStickerLoaded(cb: () => void): () => void {
 }
 
 export async function stickerDataUrl(file: string): Promise<string> {
-  const bytes = await api.stickers.read(file)
+  const bytes = await readImage(file)
   let bin = ''
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return `data:${mimeOf(file)};base64,${btoa(bin)}`
@@ -64,8 +71,7 @@ const urls = new Map<string, Promise<string>>()
 export function stickerUrl(file: string): Promise<string> {
   let p = urls.get(file)
   if (!p) {
-    p = api.stickers
-      .read(file)
+    p = readImage(file)
       .then((bytes) => URL.createObjectURL(new Blob([bytes as BlobPart], { type: mimeOf(file) })))
     p.catch(() => urls.delete(file))
     urls.set(file, p)
@@ -87,4 +93,36 @@ export function useStickerUrl(file: string | undefined): string | null {
     }
   }, [file])
   return file && url?.file === file ? url.url : null
+}
+
+/**
+ * Borde blanco de una foto, en px de la imagen: como una foto impresa. El recuadro de la
+ * foto (lo que se guarda como `w` × `h`) incluye el borde.
+ */
+export function photoBorder(img: { width: number; height: number }): number {
+  return Math.max(1, Math.round(Math.max(img.width, img.height) * 0.035))
+}
+
+/** Tamaño de la foto con su borde, en px de la imagen. */
+export function photoSize(img: { width: number; height: number }): { width: number; height: number } {
+  const b = photoBorder(img)
+  return { width: img.width + 2 * b, height: img.height + 2 * b }
+}
+
+/**
+ * Dibuja una foto con su borde dentro del recuadro `w` × `h` centrado en el origen
+ * (en las unidades que tenga el contexto).
+ */
+export function drawPhoto(ctx: CanvasRenderingContext2D, img: CanvasImageSource & { width: number; height: number }, w: number, h: number): void {
+  const b = photoBorder(img)
+  const full = photoSize(img)
+  const bx = (w * b) / full.width
+  const by = (h * b) / full.height
+  ctx.fillStyle = '#fdfdfb'
+  ctx.fillRect(-w / 2, -h / 2, w, h)
+  ctx.drawImage(img, -w / 2 + bx, -h / 2 + by, w - 2 * bx, h - 2 * by)
+  // Un filo apenas visible: sobre papel blanco, el borde no se pierde.
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.14)'
+  ctx.lineWidth = Math.min(w, h) * 0.004
+  ctx.strokeRect(-w / 2, -h / 2, w, h)
 }

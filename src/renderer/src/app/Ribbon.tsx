@@ -1,7 +1,8 @@
-import { BookPlus, Command, Files, FolderPlus, Keyboard, LibraryBig, Moon, Sticker, Sun } from 'lucide-react'
+import { BookImage, BookPlus, Command, Files, FolderPlus, Keyboard, LibraryBig, Moon, PenTool, Sticker, Sun } from 'lucide-react'
+import { usePen } from '../store/pen'
 import { toggleTheme, useTheme } from '../store/theme'
 import { useCommands, useHints } from '../store/commands'
-import { usePlacing } from '../features/stickers/placing'
+import { insertPhoto, usePlacing } from '../features/stickers/placing'
 import { closeVault, newFolder, newNotebook } from '../store/actions'
 import { useVault } from '../store/vault'
 
@@ -32,6 +33,9 @@ export function Ribbon() {
       >
         <Sticker size={18} />
       </button>
+      <button className="ribbon-btn" title={'Insertar foto' + hint('photos.insert')} onClick={() => void insertPhoto()}>
+        <BookImage size={18} />
+      </button>
       <button
         className="ribbon-btn"
         title={'Paleta de comandos' + hint('app.palette')}
@@ -46,6 +50,9 @@ export function Ribbon() {
         onClick={toggleTheme}
       >
         {theme === 'day' ? <Moon size={18} /> : <Sun size={18} />}
+      </button>
+      <button className="ribbon-btn" title={'Lápiz (tableta)' + hint('app.pen')} onClick={() => usePen.setState({ open: true })}>
+        <PenTool size={18} />
       </button>
       <button
         className="ribbon-btn"

@@ -8,23 +8,32 @@ import {
   type MouseEvent as RMouseEvent,
   type ReactNode
 } from 'react'
-import { Eraser } from 'lucide-react'
+import { BookImage, Eraser, Sticker as StickerIcon } from 'lucide-react'
 import { A4, type Page } from '@shared/types'
 import { InkEngine, toWorld, type Camera, type PageSlot } from '../ink/InkEngine'
-import { currentToolState, SIZES, useTools } from '../../store/tools'
+import { currentToolState, useTools } from '../../store/tools'
+import { useInkCursor } from '../ink/cursor'
 import type { SpreadView } from '../../store/vault'
 import { cameraMemory, useZoomLabel, ZOOM_MAX, ZOOM_MIN, type SavedCamera } from '../../store/camera'
 import { PageFlip, type FlipState } from './PageFlip'
 import { ViewControls, zoomIn, zoomOut } from './ViewControls'
 import { notify, openMenu, useDialog } from '../../store/ui'
 import { round2 } from '../ink/input'
-import { placeImageFile, usePlacing } from '../stickers/placing'
+import { insertPhoto, photoToSticker, placeImageFile, usePlacing } from '../stickers/placing'
 import { useCommandHandlers } from '../../store/commands'
+import { penIntent, usePen } from '../../store/pen'
 import { StickerPlacer, type PlacedSticker } from '../stickers/StickerPlacer'
+import { Ruler } from '../ruler/Ruler'
+import { useRuler } from '../ruler/rulerState'
 
 export interface SpreadSide {
   page: Page | null
-  /** Lo que se ve cuando no hay hoja de ese lado (interior de la tapa). */
+  /**
+   * La hoja es una cara de la tapa (interior o contratapa): se escribe como una hoja,
+   * y el `placeholder` va encima (la luz de la tapa y sus botones).
+   */
+  cover?: boolean
+  /** Lo que se ve cuando no hay hoja de ese lado, o encima de una cara de la tapa. */
   placeholder?: ReactNode
   footer?: ReactNode
 }
@@ -36,6 +45,11 @@ interface Props {
   onPageChange: (page: Page) => void
   onEngine: (engine: InkEngine | null) => void
   coverColor: string
+  /**
+   * Aparecer con un fundido. No al abrir la tapa: ahí la animación ya muestra las hojas, y
+   * los dos fundidos juntos dejan la hoja gris un instante. Se lee solo al montar.
+   */
+  fadeIn?: boolean
   /** Paso de hoja en curso, si lo hay. */
   flip: FlipState | null
   onFlipDone: () => void
@@ -99,6 +113,7 @@ export function Spread({
   onPageChange,
   onEngine,
   coverColor,
+  fadeIn = true,
   flip,
   onFlipDone,
   view,
@@ -106,6 +121,7 @@ export function Spread({
   extraControls
 }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
+  const [fadeClass] = useState(() => (fadeIn ? 'fade-in' : ''))
   const baseRef = useRef<HTMLCanvasElement>(null)
   const inkRef = useRef<HTMLCanvasElement>(null)
   const liveGroupRef = useRef<HTMLDivElement>(null)
@@ -116,7 +132,8 @@ export function Spread({
   const [panning, setPanning] = useState(false)
   const [rotating, setRotating] = useState(false)
   const tool = useTools((s) => s.tool)
-  const eraserIndex = useTools((s) => s.sizeIndex.eraser)
+  const mode = useTools((s) => s.mode)
+  const rulerOn = useRuler((s) => s.on)
   const engineRef = useRef<InkEngine | null>(null)
   const onPageChangeRef = useRef(onPageChange)
   onPageChangeRef.current = onPageChange
@@ -134,8 +151,6 @@ export function Spread({
   }, [])
   const placing = usePlacing((s) => s.placing)
   const viewRef = useRef(view)
-  const eraserRef = useRef(0)
-  eraserRef.current = SIZES.eraser[eraserIndex]
 
   /** Centro del área útil (px de la vista): ahí queda el punto (cx, cy) y alrededor de él se gira. */
   const usableCenter = useCallback(() => {
@@ -159,6 +174,9 @@ export function Spread({
     (): Camera => spreadCamera(cam.current, viewRef.current, size.current.w, size.current.h),
     []
   )
+  const cursorScale = useCallback(() => screenCamera().s, [screenCamera])
+  const inkCursor = useInkCursor(viewportRef, cursorRef, cursorScale)
+  const updateCursor = inkCursor.update
 
   /** Aplica la cámara: motor, capa de controles (tapa, pies de página, paso de hoja) y memoria de la pestaña. */
   const apply = useCallback(
@@ -175,7 +193,7 @@ export function Spread({
       box.style.height = `${A4.h * sc.s}px`
       // Con la hoja muy chica, los pies de página no entran: se esconden.
       box.classList.toggle('compact', A4.w * sc.s < 150)
-      cursorRef.current!.style.width = cursorRef.current!.style.height = `${eraserRef.current * sc.s}px`
+      updateCursor()
       cameraMemory.set(tabId, { ...c })
       for (const cb of camSubs.current) cb()
       const z = Math.round(c.zoom * 100) / 100
@@ -183,7 +201,7 @@ export function Spread({
       const label = useZoomLabel.getState()
       if (label.zoom !== z || label.deg !== deg) useZoomLabel.setState({ zoom: z, deg })
     },
-    [screenCamera, tabId]
+    [screenCamera, tabId, updateCursor]
   )
 
   /** Zoom hacia un punto de la vista (px CSS); sin punto, hacia el centro del área útil. */
@@ -207,12 +225,7 @@ export function Spread({
    */
   const rotateTo = useCallback(
     (rot: number, at?: { x: number; y: number }, sharp = false) => {
-      const TAU = Math.PI * 2
-      let r = ((rot % TAU) + TAU) % TAU
-      if (r > Math.PI) r -= TAU
-      const snap = Math.round(r / (Math.PI / 2)) * (Math.PI / 2)
-      if (Math.abs(r - snap) < SNAP) r = snap
-      if (Math.abs(r) < 1e-9) r = 0
+      const r = snapRot(rot)
       const p = at ?? usableCenter()
       const before = toWorld(screenCamera(), p.x, p.y)
       cam.current.rot = r
@@ -333,6 +346,28 @@ export function Spread({
 
   useEffect(() => {
     const vp = viewportRef.current!
+    // Giro con Alt+rueda. `free` es el ángulo sin enganchar: los pasitos del trackpad se
+    // acumulan ahí, así que salir de un ángulo recto no queda trabado por el enganche.
+    // Cada evento corre el objetivo y la vista lo sigue suave, cuadro a cuadro.
+    let free = cam.current.rot
+    let spin: { cur: number; target: number; at: { x: number; y: number }; shown: number; frame: number } | null =
+      null
+    const tick = () => {
+      if (!spin) return
+      // Si otra cosa giró la vista mientras tanto (botones, R+arrastrar), se suelta.
+      if (cam.current.rot !== spin.shown) {
+        spin = null
+        free = cam.current.rot
+        return
+      }
+      const diff = spin.target - spin.cur
+      const done = Math.abs(diff) < 0.002
+      spin.cur = done ? spin.target : spin.cur + diff * 0.28
+      rotateTo(spin.cur, spin.at, done)
+      spin.shown = cam.current.rot
+      if (done) spin = null
+      else spin.frame = requestAnimationFrame(tick)
+    }
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       if (engineRef.current?.drawing) return
@@ -341,10 +376,21 @@ export function Spread({
       if (e.altKey) {
         // Una muesca de rueda (~100) gira 15°; el trackpad, de forma continua.
         const d = (e.deltaY || e.deltaX) * unit
-        rotateTo(cam.current.rot + (d * ROTATE_STEP) / 100, {
-          x: e.clientX - r.left,
-          y: e.clientY - r.top
-        })
+        const step = Math.max(-3, Math.min(3, d / 100)) * ROTATE_STEP
+        // Si la vista se giró por otro lado desde el último giro con rueda, se parte de ahí.
+        if (!spin && snapRot(free) !== cam.current.rot) free = cam.current.rot
+        // Mantenerlo en una vuelta, así nunca se arrastra una diferencia de vueltas enteras.
+        if (!spin) free = Math.atan2(Math.sin(free), Math.cos(free))
+        const from = free
+        free += step
+        const at = { x: e.clientX - r.left, y: e.clientY - r.top }
+        if (spin) {
+          spin.target = free
+          spin.at = at
+        } else {
+          spin = { cur: from, target: free, at, shown: cam.current.rot, frame: 0 }
+          spin.frame = requestAnimationFrame(tick)
+        }
       } else if (e.ctrlKey || e.metaKey) {
         zoomTo(cam.current.zoom * Math.exp(-e.deltaY * unit * 0.0018), {
           x: e.clientX - r.left,
@@ -357,7 +403,10 @@ export function Spread({
       }
     }
     vp.addEventListener('wheel', onWheel, { passive: false })
-    return () => vp.removeEventListener('wheel', onWheel)
+    return () => {
+      vp.removeEventListener('wheel', onWheel)
+      if (spin) cancelAnimationFrame(spin.frame)
+    }
   }, [zoomTo, panBy, rotateTo])
 
   // Zoom desde la paleta y los atajos (ver store/commands.ts).
@@ -394,7 +443,8 @@ export function Spread({
     const vp = viewportRef.current!
     let spaceHeld = false
     let rHeld = false
-    let drag: { x: number; y: number; id: number } | null = null
+    /** `pen`: lo empezó el botón del lápiz (al soltarlo, termina). */
+    let drag: { x: number; y: number; id: number; pen?: boolean } | null = null
     let turn: { id: number; angle0: number; rot0: number } | null = null
     const angleAt = (e: PointerEvent) => {
       const r = vp.getBoundingClientRect()
@@ -445,18 +495,40 @@ export function Spread({
         vp.setPointerCapture(e.pointerId)
         return
       }
-      if (!spaceHeld && e.button !== 1) return
+      // Botón del medio del mouse, el botón del lápiz puesto para mover la hoja, o la mano.
+      const pen = e.pointerType === 'pen'
+      const hand =
+        useTools.getState().mode === 'hand' &&
+        e.button === 0 &&
+        !(e.target as Element | null)?.closest?.('.ruler, .view-controls, .sticker-placer-layer, .half > *')
+      if (!spaceHeld && !hand && !(pen ? penIntent(e) === 'pan' : e.button === 1)) return
       if (engineRef.current?.drawing) return
       e.preventDefault()
       e.stopImmediatePropagation()
       setMode(true)
-      drag = { x: e.clientX, y: e.clientY, id: e.pointerId }
+      drag = { x: e.clientX, y: e.clientY, id: e.pointerId, pen: pen && !spaceHeld && !hand }
       vp.setPointerCapture(e.pointerId)
     }
     const onMove = (e: PointerEvent) => {
       if (turn && e.pointerId === turn.id) {
         rotateTo(turn.rot0 + angleAt(e) - turn.angle0)
         return
+      }
+      // Un botón del lápiz apretado con la punta ya apoyada (o soltado antes de levantarla)
+      // no manda "pointerdown" ni "pointerup": llega como movimiento con otros botones.
+      if (e.pointerType === 'pen') {
+        const wantsPan = penIntent(e) === 'pan'
+        if (!drag && wantsPan && !engineRef.current?.drawing) {
+          setMode(true)
+          drag = { x: e.clientX, y: e.clientY, id: e.pointerId, pen: true }
+          vp.setPointerCapture(e.pointerId)
+          return
+        }
+        if (drag?.pen && drag.id === e.pointerId && !wantsPan) {
+          drag = null
+          if (!spaceHeld) setMode(false)
+          return
+        }
       }
       if (!drag || e.pointerId !== drag.id) return
       panBy(e.clientX - drag.x, e.clientY - drag.y)
@@ -493,24 +565,13 @@ export function Spread({
     }
   }, [panBy, rotateTo, apply, usableCenter])
 
-  // Círculo que muestra el tamaño real de la goma.
+
+  // La regla aparece la primera vez en el centro de lo que se ve, derecha en pantalla.
   useEffect(() => {
-    const vp = viewportRef.current!
-    const cursor = cursorRef.current!
-    const move = (e: PointerEvent) => {
-      const r = vp.getBoundingClientRect()
-      cursor.style.transform = `translate(${e.clientX - r.left}px, ${e.clientY - r.top}px)`
-      cursor.style.opacity = '1'
+    if (rulerOn && !useRuler.getState().pos) {
+      useRuler.setState({ pos: { x: cam.current.cx, y: cam.current.cy, angle: -cam.current.rot } })
     }
-    const leave = () => (cursor.style.opacity = '0')
-    vp.addEventListener('pointermove', move)
-    vp.addEventListener('pointerleave', leave)
-    return () => {
-      vp.removeEventListener('pointermove', move)
-      vp.removeEventListener('pointerleave', leave)
-    }
-  }, [])
-  useEffect(() => apply(true), [eraserIndex, apply])
+  }, [rulerOn])
 
   // ── Stickers ───────────────────────────────────────
 
@@ -533,19 +594,20 @@ export function Spread({
     [screenCamera]
   )
 
-  const confirmSticker = (file: string, s: PlacedSticker): boolean => {
+  const confirmSticker = (file: string, kind: 'photo' | undefined, s: PlacedSticker): boolean => {
     const [x0, x1] = RANGE[viewRef.current]
     const side = s.x < A4.w ? left : right
     const slotX = s.x < A4.w ? 0 : A4.w
     const page = side.page
     if (!page || s.x < x0 || s.x > x1 || s.y < 0 || s.y > A4.h) {
-      notify('Poné el centro del sticker sobre una hoja')
+      notify(kind === 'photo' ? 'Poné el centro de la foto sobre una hoja' : 'Poné el centro del sticker sobre una hoja')
       return false
     }
     page.stickers = [
       ...(page.stickers ?? []),
       {
         id: crypto.randomUUID(),
+        ...(kind ? { kind } : {}),
         file,
         x: round2(s.x - slotX),
         y: round2(s.y),
@@ -590,21 +652,37 @@ export function Spread({
     void placeImageFile(file, toSpread(e.clientX, e.clientY))
   }
 
-  // Clic derecho sobre un sticker: arrancarlo.
+  // Clic derecho sobre un sticker: arrancarlo. Sobre una foto: quitarla, o sumarla a la biblioteca.
+  // En la hoja vacía: insertar una foto o pegar un sticker.
   const onContextMenu = (e: RMouseEvent) => {
+    // El botón de abajo del lápiz llega como clic derecho: si tiene otra tarea, no abre el menú.
+    if ((e.nativeEvent as PointerEvent).pointerType === 'pen' && usePen.getState().lower !== 'none') {
+      e.preventDefault()
+      return
+    }
     const hit = engineRef.current?.stickerAt(e.clientX, e.clientY)
-    if (!hit) return
-    openMenu(e, [
-      {
-        label: 'Arrancar sticker',
-        icon: <Eraser size={14} />,
-        danger: true,
-        onClick: () => {
-          hit.page.stickers = (hit.page.stickers ?? []).filter((x) => x.id !== hit.sticker.id)
-          engineRef.current?.pageEdited(hit.page)
-        }
-      }
-    ])
+    if (!hit) {
+      if ((e.target as HTMLElement).closest('.toolbar, .view-controls, .page-footers, .half > *')) return
+      openMenu(e, [
+        { label: 'Insertar foto…', icon: <BookImage size={14} />, onClick: () => void insertPhoto() },
+        { label: 'Pegar un sticker…', icon: <StickerIcon size={14} />, onClick: () => usePlacing.setState({ libraryOpen: true }) }
+      ])
+      return
+    }
+    const remove = () => {
+      hit.page.stickers = (hit.page.stickers ?? []).filter((x) => x.id !== hit.sticker.id)
+      engineRef.current?.pageEdited(hit.page)
+    }
+    openMenu(
+      e,
+      hit.sticker.kind === 'photo'
+        ? [
+            { label: 'Guardar como sticker', icon: <StickerIcon size={14} />, onClick: () => void photoToSticker(hit.sticker.file) },
+            'separator',
+            { label: 'Quitar foto', icon: <Eraser size={14} />, danger: true, onClick: remove }
+          ]
+        : [{ label: 'Arrancar sticker', icon: <Eraser size={14} />, danger: true, onClick: remove }]
+    )
   }
 
   // La plantilla y el color de papel se cambian sobre la misma hoja: avisar al canvas que repinte el fondo.
@@ -615,7 +693,7 @@ export function Spread({
 
   return (
     <div
-      className={`viewport tool-${tool} view-${view} ${panning ? 'panning' : ''} ${rotating ? 'rotating' : ''} ${placing ? 'placing' : ''}`}
+      className={`viewport ${fadeClass} tool-${mode === 'ink' ? tool : mode} view-${view} ${panning ? 'panning' : ''} ${rotating ? 'rotating' : ''} ${placing ? 'placing' : ''} ${inkCursor.shown ? 'hide-cursor' : ''}`}
       ref={viewportRef}
       onDragOver={onDragOver}
       onDrop={onDrop}
@@ -629,8 +707,8 @@ export function Spread({
       </div>
       {/* Lo que no es tinta, ubicado con la cámara: interior de tapa, pies de página y paso de hoja. */}
       <div className="spread-box" ref={boxRef}>
-        <div className="half left">{!leftPage && left.placeholder}</div>
-        <div className="half right">{!rightPage && right.placeholder}</div>
+        <div className="half left">{(!leftPage || left.cover) && left.placeholder}</div>
+        <div className="half right">{(!rightPage || right.cover) && right.placeholder}</div>
         {flip && (
           <PageFlip
             key={flip.id}
@@ -647,16 +725,22 @@ export function Spread({
       </div>
       {placing && (
         <StickerPlacer
-          key={placing.file + (placing.at ? `${placing.at.x},${placing.at.y}` : '')}
+          key={(placing.kind ?? '') + placing.file + (placing.at ? `${placing.at.x},${placing.at.y}` : '')}
           file={placing.file}
+          kind={placing.kind}
           at={placing.at ?? { x: cam.current.cx, y: cam.current.cy }}
           getCamera={screenCamera}
           subscribe={subscribeCamera}
-          onConfirm={(s) => confirmSticker(placing.file, s)}
+          onConfirm={(s) => confirmSticker(placing.file, placing.kind, s)}
           onCancel={() => usePlacing.setState({ placing: null })}
         />
       )}
-      <div className="eraser-cursor" ref={cursorRef} style={{ display: tool === 'eraser' ? 'block' : 'none' }} />
+      {rulerOn && <Ruler getCamera={screenCamera} subscribe={subscribeCamera} />}
+      <div
+        className={`eraser-cursor ${inkCursor.ring ? 'ink-ring' : ''}`}
+        ref={cursorRef}
+        style={{ display: inkCursor.shown && !placing && !panning && !rotating ? 'block' : 'none' }}
+      />
       <ViewControls
         view={view}
         onView={(v) => (v === view ? fitView() : onView(v))}
@@ -676,6 +760,17 @@ export function Spread({
 const ROTATE_STEP = Math.PI / 12
 /** Margen para engancharse a los ángulos rectos al girar a mano (~2°). */
 const SNAP = 0.035
+
+/** Ángulo llevado a (-180°, 180°], enganchado a los ángulos rectos si queda cerca. */
+function snapRot(rot: number): number {
+  const TAU = Math.PI * 2
+  let r = ((rot % TAU) + TAU) % TAU
+  if (r > Math.PI) r -= TAU
+  const snap = Math.round(r / (Math.PI / 2)) * (Math.PI / 2)
+  if (Math.abs(r - snap) < SNAP) r = snap
+  if (Math.abs(r) < 1e-9) r = 0
+  return r
+}
 
 /** El siguiente múltiplo de 15° en esa dirección (desde un ángulo libre, el más cercano). */
 function stepAngle(rot: number, dir: 1 | -1): number {

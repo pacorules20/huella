@@ -1,6 +1,7 @@
 import { A4, type TemplateRef } from '@shared/types'
 import { customArea, customOptions } from '@shared/customTemplate'
 import { templateInk, type TemplateInk } from './templates'
+import { trackerPrims, type Prim } from './trackers'
 
 /**
  * Plantillas dibujadas en canvas, en mm (el contexto ya viene transformado a la hoja).
@@ -63,6 +64,12 @@ export function drawTemplate(
     case 'cornell':
       cornell(ctx, ink, spacing, lw, vis)
       break
+    case 'habits':
+    case 'mood':
+    case 'monthly':
+    case 'review':
+      prims(ctx, ink, trackerPrims(t.id), lw, pxPerMm)
+      break
     case 'custom':
       custom(ctx, ink, t, gap, lw, pxPerMm, vis)
       break
@@ -116,17 +123,38 @@ function dots(
   vis: MmRect
 ) {
   const { mx, my, w, h } = frame(spacing)
-  spacing = gap
-  // Cuadraditos en vez de círculos: a este tamaño no se distinguen y son mucho más baratos.
-  const d = Math.min(Math.max(0.6, 1.2 / pxPerMm), spacing * 0.2)
+  dotGrid(ctx, c, { x0: mx, y0: my, x1: mx + w, y1: my + h }, gap, pxPerMm, vis)
+}
+
+/**
+ * Puntos redondos cada `gap` mm dentro de `area`, solo los visibles, en un único relleno.
+ * Diámetro 0.6 mm (como una libreta punteada); al alejar nunca baja de ~1.2 px.
+ */
+function dotGrid(
+  ctx: CanvasRenderingContext2D,
+  c: TemplateInk,
+  area: MmRect,
+  gap: number,
+  pxPerMm: number,
+  vis: MmRect
+) {
+  const d = Math.min(Math.max(0.6, 1.2 / pxPerMm), gap * 0.2)
+  const r = d / 2
+  const alpha = ctx.globalAlpha
   ctx.fillStyle = c.dot
   // Mismo criterio que las líneas: un punto agrandado se aclara según su área (a mitad de camino).
   ctx.globalAlpha = Math.sqrt(0.6 / d)
-  const x0 = mx + Math.max(0, Math.ceil((vis.x0 - mx) / spacing)) * spacing
-  const y0 = my + Math.max(0, Math.ceil((vis.y0 - my) / spacing)) * spacing
-  for (let y = y0; y <= Math.min(my + h, vis.y1) + 0.01; y += spacing) {
-    for (let x = x0; x <= Math.min(mx + w, vis.x1) + 0.01; x += spacing) ctx.fillRect(x - d / 2, y - d / 2, d, d)
+  const x0 = area.x0 + Math.max(0, Math.ceil((vis.x0 - r - area.x0) / gap)) * gap
+  const y0 = area.y0 + Math.max(0, Math.ceil((vis.y0 - r - area.y0) / gap)) * gap
+  ctx.beginPath()
+  for (let y = y0; y <= Math.min(area.y1, vis.y1 + r) + 0.01; y += gap) {
+    for (let x = x0; x <= Math.min(area.x1, vis.x1 + r) + 0.01; x += gap) {
+      ctx.moveTo(x + r, y)
+      ctx.arc(x, y, r, 0, Math.PI * 2)
+    }
   }
+  ctx.fill()
+  ctx.globalAlpha = alpha
 }
 
 function lined(ctx: CanvasRenderingContext2D, c: TemplateInk, spacing: number, lw: number, vis: MmRect) {
@@ -205,16 +233,7 @@ function custom(
   const o = customOptions(t)
   const a = customArea(o)
   if (o.pattern === 'dots') {
-    const alpha = ctx.globalAlpha
-    const d = Math.min(Math.max(0.6, 1.2 / pxPerMm), gap * 0.2)
-    ctx.fillStyle = c.dot
-    ctx.globalAlpha = Math.sqrt(0.6 / d)
-    const x0 = a.x0 + Math.max(0, Math.ceil((vis.x0 - a.x0) / gap)) * gap
-    const y0 = a.y0 + Math.max(0, Math.ceil((vis.y0 - a.y0) / gap)) * gap
-    for (let y = y0; y <= Math.min(a.y1, vis.y1) + 0.01; y += gap) {
-      for (let x = x0; x <= Math.min(a.x1, vis.x1) + 0.01; x += gap) ctx.fillRect(x - d / 2, y - d / 2, d, d)
-    }
-    ctx.globalAlpha = alpha
+    dotGrid(ctx, c, a, gap, pxPerMm, vis)
   } else if (o.pattern === 'grid' || o.pattern === 'lines') {
     ctx.beginPath()
     const from = o.pattern === 'lines' ? a.y0 + o.spacing : a.y0
@@ -246,4 +265,58 @@ function custom(
     ctx.lineWidth = Math.max(0.25, lw)
     ctx.stroke()
   }
+}
+
+/** Plantillas descritas como primitivas (hábitos, ánimo). */
+function prims(ctx: CanvasRenderingContext2D, c: TemplateInk, list: Prim[], lw: number, pxPerMm: number) {
+  const alpha = ctx.globalAlpha
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  for (const p of list) {
+    switch (p.t) {
+      case 'line':
+        ctx.beginPath()
+        ctx.moveTo(p.x1, p.y1)
+        ctx.lineTo(p.x2, p.y2)
+        break
+      case 'circle':
+        ctx.beginPath()
+        ctx.arc(p.cx, p.cy, p.r, 0, Math.PI * 2)
+        break
+      case 'quad':
+        ctx.beginPath()
+        ctx.moveTo(p.x1, p.y1)
+        ctx.quadraticCurveTo(p.cx, p.cy, p.x2, p.y2)
+        break
+      case 'poly':
+        ctx.beginPath()
+        for (let i = 0; i < p.pts.length; i += 2) ctx.lineTo(p.pts[i], p.pts[i + 1])
+        ctx.closePath()
+        break
+      case 'dot':
+        ctx.beginPath()
+        ctx.arc(p.x, p.y, Math.max(p.r, 0.5 / pxPerMm), 0, Math.PI * 2)
+        ctx.fillStyle = c[p.color]
+        ctx.fill()
+        continue
+      case 'text':
+        ctx.globalAlpha = 1 // el texto no se engrosa: va con su color de siempre
+        ctx.fillStyle = c.label
+        ctx.font = `${p.size}px system-ui, sans-serif`
+        ctx.textAlign = p.anchor === 'middle' ? 'center' : 'left'
+        ctx.save()
+        ctx.translate(p.x, p.y)
+        ctx.rotate((p.rot * Math.PI) / 180)
+        ctx.fillText(p.s, 0, 0)
+        ctx.restore()
+        ctx.globalAlpha = alpha
+        continue
+    }
+    ctx.strokeStyle = c[p.color]
+    ctx.lineWidth = lw * p.w
+    ctx.stroke()
+  }
+  ctx.textAlign = 'left'
+  ctx.lineCap = 'butt'
+  ctx.lineJoin = 'miter'
 }

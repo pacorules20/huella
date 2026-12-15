@@ -51,6 +51,7 @@ Principios que guían cada decisión:
 - Al abrir una libreta se ve la **tapa** primero; al "abrirla", la tapa gira sobre el lomo como una tapa real y deja ver el primer spread (y al revés al cerrarla).
 - A la tapa se le pueden **pegar stickers** (igual que en una hoja) y cambiar o quitar la imagen con clic derecho.
 - La contratapa tiene **Agregar hoja** y **Cerrar libreta** (la contratapa se cierra sobre las hojas).
+- **Se escribe en la tapa** (por fuera, encima de la imagen y los stickers), en el **interior de la tapa** y en la **contratapa**, con las mismas herramientas que en una hoja. Cada cara se guarda como una hoja aparte (`pages/cover-front.json`, `cover-inside.json`, `cover-back.json`), lisa y con el color de la tapa como papel; no cuenta como hoja de la libreta. En la tapa cerrada, un **toque** (o →) abre la libreta y **arrastrar** escribe; con la mano, un clic la abre.
 - Añadir hoja nueva al final (con la plantilla por defecto o eligiendo otra).
 - Insertar hoja entre dos existentes.
 - Borrar hoja (con confirmación; es la única operación "destructiva" fuera del borrador).
@@ -91,9 +92,11 @@ Principios que guían cada decisión:
 |---|---|
 | **Lapicera** | Trazo con presión. 3 grosores fijos (fino / medio / grueso). |
 | **Lápiz** | Trazo más fino y algo texturado/translúcido, para bocetos como los de las referencias. |
+| **Fibrón** | Grueso, punta pareja y tinta casi opaca, para títulos y rellenos. 3 grosores (2,4 / 3,6 / 5,5 mm). Atajo `B`. |
 | **Resaltador** | Semitransparente, punta ancha, se dibuja "por debajo" de la tinta. |
 | **Borrador** | Borra como una goma: lo que pasa por debajo desaparece (borrado por área, no por objeto). 2 tamaños. |
 
+- **Puntero**: con la goma, un círculo del tamaño real que borra. Con las herramientas de tinta, a elección (ajustes del lápiz, o `C`): **cruceta** o **círculo** del tamaño de la punta, con un punto al centro.
 - **Paleta corta de colores** (≈ 6–8: negro, azul, rojo, verde, etc. — como las lapiceras de las fotos). Paleta editable en ajustes, pero no un selector libre en la barra.
 - Soporte de **presión e inclinación** de tableta gráfica / stylus (Wacom, Surface Pen, iPad vía Sidecar no aplica).
 - **Rechazo de palma**: opción "solo lápiz dibuja" (con stylus, el toque con dedo solo hace pan/zoom).
@@ -370,17 +373,20 @@ Regla: el módulo `ink/` es TypeScript puro, sin React. React solo monta el `<ca
 
 ### Fase 3 (ideas)
 - ✅ Plantillas personalizadas por el usuario (trama, separación, márgenes, línea de margen y encabezado).
-- Texturas de papel y de tinta (grano de lápiz).
+- ✅ Grano de lápiz: el lápiz deja grano fijo a la hoja (como el diente del papel), igual en la vista, el PNG y el PDF. (Textura de papel: probada y descartada, el papel queda liso.)
 - Búsqueda por reconocimiento de escritura (OCR local).
-- Fotos de libretas reales importadas como hojas (escaneos como los de referencia).
 
 ---
 
-## 10. Preguntas abiertas
+## 10. Decisiones (antes "preguntas abiertas")
 
-1. **Deshacer**: ¿se permite deshacer el último trazo, o cero deshacer (solo goma, puro papel)?
-2. **"Las dos hojas que yo elija"**: ¿el spread siempre muestra páginas consecutivas (como un libro), o se quiere poder poner **cualquier par de hojas** lado a lado (p. ej. la 3 junto a la 12)?
-3. **Hardware**: ¿se va a usar con tableta gráfica / stylus? Define cuánto invertir en presión y palm rejection.
-4. **Tamaño de hoja**: ¿solo A4, o también A5 / formato cuadrado más adelante?
-5. **Stickers**: ¿entran en el MVP o quedan para la fase 2?
-6. **Orientación**: ¿hojas solo verticales, o también A4 apaisado?
+Resueltas el 2026-12-15:
+
+1. **Deshacer**: se deshace solo el último trazo, una vez. Sin historial.
+2. **Qué hojas se ven juntas**: siempre consecutivas, como un libro.
+3. **Hardware**: se usa con lápiz Wacom, y es prioridad. Hecho: panel **Lápiz** (ribbon o paleta) con zona de prueba en vivo (presión, inclinación, botones), curva de sensibilidad (firme ↔ suave) y grosor mínimo; la punta de atrás del lápiz borra; cada botón lateral se elige entre mover la hoja, goma o nada (por defecto: abajo mueve, arriba borra). Se guarda en el equipo, no en el vault. Pendiente de probar con la tableta real: que la presión llegue en Wayland y la punta-goma.
+4. **Tamaño de hoja**: solo A4.
+5. **Stickers**: hechos (fase 2). La imagen de tapa no es un sticker: va con las fotos (`.huella/photos/`), no en la biblioteca.
+6. **Orientación**: solo vertical.
+
+Descartado: importar fotos de libretas reales como hojas.

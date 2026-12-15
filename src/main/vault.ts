@@ -12,6 +12,7 @@ import {
   type VaultPath
 } from '@shared/types'
 import { readJson, writeJson } from './fsutil'
+import { migrateCoverImages } from './coverMigration'
 
 const CONFIG_DIR = '.huella'
 
@@ -83,6 +84,8 @@ export async function openVault(dir: string, onTreeChanged: () => void): Promise
 
   const cfg = join(r, CONFIG_DIR, 'vault.json')
   if (!(await readJson(cfg))) await writeJson(cfg, { version: 1, createdAt: new Date().toISOString() })
+  // Antes de leer el árbol: así el explorador ya muestra las tapas con su imagen nueva.
+  await migrateCoverImages(r).catch((e) => console.error('No se pudieron migrar las tapas:', e))
 
   let timer: NodeJS.Timeout | undefined
   watcher = watch(r, {
@@ -125,7 +128,9 @@ export async function readTree(): Promise<TreeNode> {
               kind: 'notebook',
               name: e.name.slice(0, -NOTEBOOK_EXT.length),
               path: toVaultPath(full),
-              coverColor: nb?.cover.color ?? '#555'
+              coverColor: nb?.cover.color ?? '#555',
+              coverImage: nb?.cover.image,
+              pageCount: nb?.pages.length ?? 0
             }
           }
           return { kind: 'folder', name: e.name, path: toVaultPath(full), children: await walk(full) }

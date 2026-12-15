@@ -2,6 +2,7 @@ import { memo, useId, type ReactNode } from 'react'
 import { A4, type TemplateRef } from '@shared/types'
 import { customArea, customOptions } from '@shared/customTemplate'
 import { templateInk, type TemplateInk } from './templates'
+import { trackerPrims, type Prim } from './trackers'
 
 interface Props {
   template: TemplateRef
@@ -38,6 +39,11 @@ function renderTemplate(t: TemplateRef, uid: string, c: TemplateInk): ReactNode 
       return <Weekly c={c} />
     case 'cornell':
       return <Cornell spacing={spacing} c={c} />
+    case 'habits':
+    case 'mood':
+    case 'monthly':
+    case 'review':
+      return <Prims list={trackerPrims(t.id)} c={c} />
     case 'custom':
       return <Custom t={t} uid={uid} c={c} />
   }
@@ -189,6 +195,61 @@ function Custom({ t, uid, c }: { t: TemplateRef; uid: string; c: TemplateInk }) 
       {o.marginLine > 0 && (
         <line x1={o.marginLine} x2={o.marginLine} y1={0} y2={A4.h} stroke={c.margin} strokeWidth={0.25} />
       )}
+    </>
+  )
+}
+
+/** Plantillas descritas como primitivas (hábitos, ánimo). */
+function Prims({ list, c }: { list: Prim[]; c: TemplateInk }) {
+  return (
+    <>
+      {list.map((p, i) => {
+        switch (p.t) {
+          case 'line':
+            return <line key={i} x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} stroke={c[p.color]} strokeWidth={W * p.w} />
+          case 'circle':
+            return <circle key={i} cx={p.cx} cy={p.cy} r={p.r} fill="none" stroke={c[p.color]} strokeWidth={W * p.w} />
+          case 'quad':
+            return (
+              <path
+                key={i}
+                d={`M ${p.x1} ${p.y1} Q ${p.cx} ${p.cy} ${p.x2} ${p.y2}`}
+                fill="none"
+                stroke={c[p.color]}
+                strokeWidth={W * p.w}
+                strokeLinecap="round"
+              />
+            )
+          case 'poly':
+            return (
+              <polygon
+                key={i}
+                points={p.pts.join(' ')}
+                fill="none"
+                stroke={c[p.color]}
+                strokeWidth={W * p.w}
+                strokeLinejoin="round"
+              />
+            )
+          case 'dot':
+            return <circle key={i} cx={p.x} cy={p.y} r={p.r} fill={c[p.color]} />
+          case 'text':
+            return (
+              <text
+                key={i}
+                x={p.x}
+                y={p.y}
+                fontSize={p.size}
+                fill={c.label}
+                fontFamily="system-ui, sans-serif"
+                textAnchor={p.anchor}
+                transform={p.rot ? `rotate(${p.rot} ${p.x} ${p.y})` : undefined}
+              >
+                {p.s}
+              </text>
+            )
+        }
+      })}
     </>
   )
 }

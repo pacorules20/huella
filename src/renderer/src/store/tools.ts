@@ -27,6 +27,7 @@ export const HIGHLIGHTER_COLORS = [
 export const SIZES: Record<Tool, Mm[]> = {
   pen: [0.5, 0.9, 1.6],
   pencil: [0.3, 0.55, 0.9],
+  marker: [2.4, 3.6, 5.5],
   highlighter: [4, 6, 9],
   eraser: [4, 10]
 }
@@ -34,16 +35,37 @@ export const SIZES: Record<Tool, Mm[]> = {
 export const TOOL_LABELS: Record<Tool, string> = {
   pen: 'Lapicera',
   pencil: 'Lápiz',
+  marker: 'Fibrón',
   highlighter: 'Resaltador',
   eraser: 'Goma'
 }
 
+/**
+ * Qué hace arrastrar sobre la hoja: escribir con la herramienta elegida, mover la vista
+ * (mano) o dibujar una forma con la tinta de la herramienta elegida.
+ */
+export type Mode = 'ink' | 'hand' | 'shape'
+
+export type ShapeKind = 'line' | 'arrow' | 'rect' | 'ellipse' | 'triangle'
+
+export const SHAPE_LABELS: Record<ShapeKind, string> = {
+  line: 'Línea',
+  arrow: 'Flecha',
+  rect: 'Rectángulo',
+  ellipse: 'Elipse',
+  triangle: 'Triángulo'
+}
+
 interface ToolsStore {
+  mode: Mode
+  shape: ShapeKind
   tool: Tool
   inkColor: string
   highlighterColor: string
   sizeIndex: Record<Tool, number>
   canUndo: boolean
+  setMode: (m: Mode) => void
+  setShape: (k: ShapeKind) => void
   setTool: (t: Tool) => void
   setColor: (c: string) => void
   setSize: (i: number) => void
@@ -51,17 +73,23 @@ interface ToolsStore {
 }
 
 export const useTools = create<ToolsStore>((set, get) => ({
+  mode: 'ink',
+  shape: 'line',
   tool: 'pen',
   inkColor: INK_COLORS[0].value,
   highlighterColor: HIGHLIGHTER_COLORS[0].value,
-  sizeIndex: { pen: 1, pencil: 1, highlighter: 1, eraser: 0 },
+  sizeIndex: { pen: 1, pencil: 1, marker: 1, highlighter: 1, eraser: 0 },
   canUndo: false,
-  setTool: (tool) => set({ tool }),
+  // Las formas se dibujan con tinta: con la goma en la mano, pasan a la lapicera.
+  setMode: (mode) => set(mode === 'shape' && get().tool === 'eraser' ? { mode, tool: 'pen' } : { mode }),
+  setShape: (shape) => set({ shape, mode: 'shape', tool: get().tool === 'eraser' ? 'pen' : get().tool }),
+  setTool: (tool) => set({ tool, mode: 'ink' }),
   setColor: (color) => {
     const { tool } = get()
     if (tool === 'highlighter') set({ highlighterColor: color })
     // Elegir un color con la goma en la mano vuelve a la lapicera.
-    else set({ inkColor: color, tool: tool === 'eraser' ? 'pen' : tool })
+    else if (tool === 'eraser') set({ inkColor: color, tool: 'pen', mode: get().mode === 'hand' ? 'hand' : 'ink' })
+    else set({ inkColor: color })
   },
   setSize: (i) => {
     const { tool, sizeIndex } = get()
@@ -74,9 +102,15 @@ export function colorsFor(tool: Tool) {
   return tool === 'highlighter' ? HIGHLIGHTER_COLORS : INK_COLORS
 }
 
-export function currentToolState(): ToolState {
+/**
+ * La herramienta elegida; con `'eraser'`, la goma con su tamaño (la punta de atrás del lápiz).
+ * En modo formas, lleva además la forma a dibujar.
+ */
+export function currentToolState(override?: 'eraser'): ToolState {
   const s = useTools.getState()
-  const size = SIZES[s.tool][s.sizeIndex[s.tool]]
-  const color = s.tool === 'highlighter' ? s.highlighterColor : s.tool === 'eraser' ? '#000' : s.inkColor
-  return { tool: s.tool, color, size }
+  const tool = override ?? s.tool
+  const size = SIZES[tool][s.sizeIndex[tool]]
+  const color = tool === 'highlighter' ? s.highlighterColor : tool === 'eraser' ? '#000' : s.inkColor
+  const shape = s.mode === 'shape' && !override && tool !== 'eraser' ? s.shape : undefined
+  return { tool, color, size, shape }
 }

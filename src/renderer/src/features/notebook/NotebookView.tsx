@@ -13,17 +13,19 @@ import {
   Plus,
   Trash2
 } from 'lucide-react'
-import type { Notebook, Page, TemplateRef } from '@shared/types'
+import { COVER_PAGE_IDS, COVER_PAGES, type Notebook, type Page, type TemplateRef } from '@shared/types'
 import { api, errorMessage } from '../../api'
 import { askConfirm, askTemplate, notify, openMenu, type MenuItem } from '../../store/ui'
 import { useTemplates } from '../../store/templates'
 import { DEFAULT_INK, useTools } from '../../store/tools'
 import { shortcutHint, useCommandHandlers, useHints } from '../../store/commands'
 import { useVault, vaultState, type SpreadView, type Tab } from '../../store/vault'
+import { refreshTree } from '../../store/actions'
 import type { InkEngine } from '../ink/InkEngine'
 import { isDarkPaper, PAPER_COLORS, paperName, startingRef, TEMPLATES, templateName } from '../templates/templates'
 import { customOptions } from '@shared/customTemplate'
 import { Toolbar } from '../toolbar/Toolbar'
+import { toggleRuler } from '../ruler/rulerState'
 import { CoverStage } from './Cover'
 import { CoverMotionLayer, type CoverMotion } from './CoverMotion'
 import { cameraMemory } from '../../store/camera'
@@ -55,6 +57,8 @@ export function NotebookView({ tab }: { tab: Tab }) {
   const [flip, setFlip] = useState<FlipState | null>(null)
   const flipId = useRef(0)
   const [coverMotion, setCoverMotion] = useState<CoverMotion | null>(null)
+  /** La tapa ya terminó de girar: lo de abajo (tapa o spread) se muestra antes de que la capa se funda. */
+  const [coverLanded, setCoverLanded] = useState(false)
   const motionId = useRef(0)
   const pathRef = useRef(tab.path)
   pathRef.current = tab.path
@@ -93,7 +97,13 @@ export function NotebookView({ tab }: { tab: Tab }) {
         loading.current.delete(id)
         const existing = pages.current.get(id)
         if (existing) return existing
-        const page = stored ?? blankPage(id, notebookRef.current!)
+        const nb = notebookRef.current!
+        const page = stored ?? blankPage(id, nb)
+        // Las caras de la tapa: lisas y del color de la tapa (aunque el archivo diga otra cosa).
+        if (COVER_PAGE_IDS.includes(id)) {
+          page.template = { id: 'blank' }
+          page.paperColor = nb.cover.color
+        }
         pages.current.set(id, page)
         return page
       })
@@ -102,6 +112,31 @@ export function NotebookView({ tab }: { tab: Tab }) {
     }
     return p
   }, [])
+
+  // Lo escrito en la tapa, el interior de la tapa y la contratapa: se lee al abrir la libreta.
+  const loaded = !!notebook
+  useEffect(() => {
+    if (!loaded) return
+    let cancelled = false
+    Promise.all(COVER_PAGE_IDS.map(getPage))
+      .then(() => !cancelled && rerender())
+      .catch((e) => notify(`No se pudo leer la tapa: ${errorMessage(e)}`, 'error'))
+    return () => {
+      cancelled = true
+    }
+  }, [loaded, getPage])
+
+  /**
+   * Qué hay de cada lado del spread `k`: una hoja, el interior de la tapa (a la izquierda
+   * de la hoja 1) o la contratapa (después de la última). Las caras de la tapa también se escriben.
+   */
+  const sideIds = (k: number): { left?: string; right?: string } => {
+    if (!notebook) return {}
+    return {
+      left: notebook.pages[leftIndex(k)] ?? (k === 0 ? COVER_PAGES.inside : undefined),
+      right: notebook.pages[rightIndex(k)] ?? COVER_PAGES.back
+    }
+  }
 
   /** Resolución de las caras de la animación: la de la pantalla ahora. */
   const currentFaceRes = () => faceRes((engine.current?.camera.s ?? 3) * (window.devicePixelRatio || 1))
@@ -147,11 +182,9 @@ export function NotebookView({ tab }: { tab: Tab }) {
       const proceed = () => {
         if (token !== navToken.current) return
         void flushSaves()
-        const pageAt = (i: number) => {
-          const id = notebook.pages[i]
-          return id ? (pages.current.get(id) ?? null) : null
-        }
-        const from = { left: pageAt(leftIndex(spread)), right: pageAt(rightIndex(spread)) }
+        const pageOf = (id: string | undefined) => (id ? (pages.current.get(id) ?? null) : null)
+        const now = sideIds(spread)
+        const from = { left: pageOf(now.left), right: pageOf(now.right) }
         const forward = next > spread || (next === spread && view === 'right')
         const animate = spread >= 0 && next >= 0 && !prefersReducedMotion()
         if (next === -1 && spread >= 0 && !prefersReducedMotion()) {
@@ -161,6 +194,9 @@ export function NotebookView({ tab }: { tab: Tab }) {
             id: ++motionId.current,
             kind: closeKind,
             under: closeKind === 'closeBack' ? from.left : (from.right ?? from.left),
+            inside: pageOf(COVER_PAGES.inside),
+            back: pageOf(COVER_PAGES.back),
+            front: pageOf(COVER_PAGES.front),
             view: tab.view,
             cam: cameraMemory.get(tab.id) ?? defaultCamera(tab.view)
           })
@@ -185,9 +221,8 @@ export function NotebookView({ tab }: { tab: Tab }) {
         if (view !== tab.view) vaultState.setView(tab.id, view)
         if (next !== spread) vaultState.setSpread(tab.id, next)
       }
-      const missing = [leftIndex(next), rightIndex(next)]
-        .map((i) => notebook.pages[i])
-        .filter((id): id is string => !!id && !pages.current.has(id))
+      const target = next >= 0 ? sideIds(next) : {}
+      const missing = [target.left, target.right].filter((id): id is string => !!id && !pages.current.has(id))
       if (missing.length === 0) return proceed()
       Promise.all(missing.map(getPage))
         .then(proceed)
@@ -257,8 +292,12 @@ export function NotebookView({ tab }: { tab: Tab }) {
       { id: 'view.right', run: () => vaultState.setView(tab.id, 'right'), enabled: () => tab.view !== 'right' },
       { id: 'tool.pen', run: () => setTool('pen') },
       { id: 'tool.pencil', run: () => setTool('pencil') },
+      { id: 'tool.marker', run: () => setTool('marker') },
       { id: 'tool.highlighter', run: () => setTool('highlighter') },
       { id: 'tool.eraser', run: () => setTool('eraser') },
+      { id: 'tool.hand', run: () => useTools.getState().setMode('hand') },
+      { id: 'tool.shape', run: () => useTools.getState().setMode('shape') },
+      { id: 'tool.ruler', run: toggleRuler },
       { id: 'size.1', run: () => setSize(0) },
       { id: 'size.2', run: () => setSize(1) },
       { id: 'size.3', run: () => setSize(2) },
@@ -296,6 +335,8 @@ export function NotebookView({ tab }: { tab: Tab }) {
     setNotebook(nb)
     try {
       await api.notebook.save(pathRef.current, nb)
+      // El explorador muestra la tapa y la cantidad de hojas.
+      void refreshTree()
     } catch (e) {
       notify(`No se pudo guardar la libreta: ${errorMessage(e)}`, 'error')
     }
@@ -433,6 +474,9 @@ export function NotebookView({ tab }: { tab: Tab }) {
           id: ++motionId.current,
           kind: 'open',
           under: page,
+          inside: pages.current.get(COVER_PAGES.inside) ?? null,
+          back: pages.current.get(COVER_PAGES.back) ?? null,
+          front: pages.current.get(COVER_PAGES.front) ?? null,
           view: openView,
           cam: cameraMemory.get(tab.id) ?? defaultCamera(openView)
         })
@@ -452,22 +496,25 @@ export function NotebookView({ tab }: { tab: Tab }) {
       motion={coverMotion}
       notebook={notebook}
       res={currentFaceRes()}
-      onLanded={() => coverMotion.kind === 'open' && go(0, coverMotion.view)}
-      onDone={() => setCoverMotion(null)}
+      onLanded={() => {
+        setCoverLanded(true)
+        if (coverMotion.kind === 'open') go(0, coverMotion.view)
+      }}
+      onDone={() => {
+        setCoverMotion(null)
+        setCoverLanded(false)
+      }}
     />
   )
-  const viewClass = `notebook-view ${coverMotion ? 'cover-moving' : ''}`
+  // La tapa de verdad se esconde mientras gira la de la animación.
+  const viewClass = `notebook-view ${coverMotion && !coverLanded ? 'cover-moving' : ''}`
 
   // La lapicera negra no se ve en papel oscuro: si la tinta es la de por defecto, se pasa
   // sola a blanca (y de vuelta a negra en papel claro). Un color elegido a mano no se toca.
   useEffect(() => {
     if (!notebook || spread < 0) return
-    const ids =
-      tab.view === 'left'
-        ? [notebook.pages[leftIndex(spread)]]
-        : tab.view === 'right'
-          ? [notebook.pages[rightIndex(spread)]]
-          : [notebook.pages[leftIndex(spread)], notebook.pages[rightIndex(spread)]]
+    const sides = sideIds(spread)
+    const ids = tab.view === 'left' ? [sides.left] : tab.view === 'right' ? [sides.right] : [sides.left, sides.right]
     const visible = ids.map((id) => (id ? pages.current.get(id) : undefined)).filter((p): p is Page => !!p)
     if (!visible.length) return
     const dark = visible.every((p) => isDarkPaper(p.paperColor))
@@ -485,7 +532,15 @@ export function NotebookView({ tab }: { tab: Tab }) {
     return (
       <div className={viewClass}>
         <div className="notebook-stage">
-          <CoverStage notebook={notebook} onOpen={openCover} onChange={(nb) => void saveNotebook(nb)} />
+          <CoverStage
+            notebook={notebook}
+            front={pages.current.get(COVER_PAGES.front) ?? null}
+            onOpen={openCover}
+            onChange={(nb) => void saveNotebook(nb)}
+            onPageChange={onPageChange}
+            onEngine={onEngine}
+          />
+          <Toolbar onUndo={() => engine.current?.undo()} />
           <NavButtons onPrev={null} onNext={openCover} />
           {motionLayer}
         </div>
@@ -498,8 +553,9 @@ export function NotebookView({ tab }: { tab: Tab }) {
 
   const li = leftIndex(spread)
   const ri = rightIndex(spread)
-  const leftId = notebook.pages[li]
-  const rightId = notebook.pages[ri]
+  const { left: leftId, right: rightId } = sideIds(spread)
+  const leftCover = leftId === COVER_PAGES.inside
+  const rightCover = rightId === COVER_PAGES.back
   const left = leftId ? pages.current.get(leftId) : undefined
   const right = rightId ? pages.current.get(rightId) : undefined
   // Esperar a que estén las hojas que existen, para no montar el motor dos veces.
@@ -525,13 +581,19 @@ export function NotebookView({ tab }: { tab: Tab }) {
           tabId={tab.id}
           left={{
             page: left ?? null,
-            placeholder: <div className="inner-cover" style={{ background: notebook.cover.color }} />,
-            footer: left && footer(left, li)
+            cover: leftCover,
+            placeholder: leftCover ? (
+              <div className="inner-cover writable" />
+            ) : (
+              <div className="inner-cover" style={{ background: notebook.cover.color }} />
+            ),
+            footer: left && !leftCover && footer(left, li)
           }}
           right={{
             page: right ?? null,
+            cover: rightCover,
             placeholder: (
-              <div className="inner-cover back" style={{ background: notebook.cover.color }}>
+              <div className="inner-cover back writable">
                 <div className="back-actions">
                   <button className="btn add-page" onClick={() => insertPage(total)}>
                     <Plus size={15} /> Agregar hoja
@@ -542,11 +604,12 @@ export function NotebookView({ tab }: { tab: Tab }) {
                 </div>
               </div>
             ),
-            footer: right && footer(right, ri)
+            footer: right && !rightCover && footer(right, ri)
           }}
           onPageChange={onPageChange}
           onEngine={onEngine}
           coverColor={notebook.cover.color}
+          fadeIn={!coverMotion}
           flip={flip}
           onFlipDone={onFlipDone}
           view={tab.view}

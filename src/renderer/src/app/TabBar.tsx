@@ -1,19 +1,22 @@
 import { X } from 'lucide-react'
 import type { TreeNode } from '@shared/types'
 import { useVault, vaultState } from '../store/vault'
+import { MiniCover } from '../features/explorer/Explorer'
 
-/** Color de tapa de cada libreta del vault, por ruta. */
-function coverColors(node: TreeNode | null, out = new Map<string, string>()): Map<string, string> {
+type Covers = Map<string, { color: string; image?: string }>
+
+/** Tapa de cada libreta del vault (color e imagen), por ruta. */
+function covers(node: TreeNode | null, out: Covers = new Map()): Covers {
   if (!node) return out
-  if (node.kind === 'notebook') out.set(node.path, node.coverColor)
-  else node.children.forEach((c) => coverColors(c, out))
+  if (node.kind === 'notebook') out.set(node.path, { color: node.coverColor, image: node.coverImage })
+  else node.children.forEach((c) => covers(c, out))
   return out
 }
 
 export function TabBar() {
   const tabs = useVault((s) => s.tabs)
   const activeTabId = useVault((s) => s.activeTabId)
-  const colors = coverColors(useVault((s) => s.tree))
+  const all = covers(useVault((s) => s.tree))
   return (
     <div className="tabbar">
       {tabs.map((t) => (
@@ -24,7 +27,7 @@ export function TabBar() {
           onAuxClick={(e) => e.button === 1 && vaultState.closeTab(t.id)}
           title={t.path}
         >
-          <span className="tree-book" style={{ background: colors.get(t.path) ?? 'var(--text-faint)' }} />
+          <MiniCover color={all.get(t.path)?.color ?? 'var(--text-faint)'} image={all.get(t.path)?.image} small />
           <span className="tab-title">{t.title}</span>
           <button
             className="tab-close"

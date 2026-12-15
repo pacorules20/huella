@@ -1,7 +1,7 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import * as vault from './vault'
 import { recentVaults, rememberVault } from './settings'
-import * as stickers from './stickers'
+import { photos, stickers } from './stickers'
 import * as exporter from './exporter'
 import * as templates from './templates'
 
@@ -41,20 +41,26 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
   handle('notebook:savePage', vault.savePage)
   handle('notebook:deletePage', vault.deletePage)
 
-  handle('stickers:list', stickers.listStickers)
-  handle('stickers:read', stickers.readSticker)
-  handle('stickers:save', stickers.saveSticker)
-  handle('stickers:importFiles', async () => {
+  const pickImages = async (title: string, multi: boolean) => {
     const win = getWindow()
     const opts: Electron.OpenDialogOptions = {
-      title: 'Agregar stickers',
+      title,
       buttonLabel: 'Agregar',
-      properties: ['openFile', 'multiSelections'],
+      properties: multi ? ['openFile', 'multiSelections'] : ['openFile'],
       filters: [{ name: 'Imágenes', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }]
     }
     const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
-    return res.canceled ? [] : stickers.importStickerFiles(res.filePaths)
-  })
+    return res.canceled ? [] : res.filePaths
+  }
+
+  handle('stickers:list', stickers.list)
+  handle('stickers:read', stickers.read)
+  handle('stickers:save', stickers.save)
+  handle('stickers:importFiles', async () => stickers.importFiles(await pickImages('Agregar stickers', true)))
+
+  handle('photos:read', photos.read)
+  handle('photos:save', photos.save)
+  handle('photos:importFile', async () => (await photos.importFiles(await pickImages('Insertar foto', false)))[0] ?? null)
 
   handle('templates:list', templates.listTemplates)
   handle('templates:save', templates.saveTemplate)

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { Check, X } from 'lucide-react'
 import { toScreen, toWorld, type Camera } from '../ink/InkEngine'
-import { loadSticker } from './images'
+import { drawPhoto, imageKey, loadSticker, photoSize } from './images'
 
 /** Sticker mientras se ubica, en mm del spread (centro, tamaño y giro). */
 export interface PlacedSticker {
@@ -14,6 +14,8 @@ export interface PlacedSticker {
 
 interface Props {
   file: string
+  /** Una foto se ubica igual que un sticker, pero se ve con su borde blanco. */
+  kind?: 'photo'
   /** Dónde aparece (mm del spread). */
   at: { x: number; y: number }
   getCamera: () => Camera
@@ -27,15 +29,16 @@ interface Props {
 /** Duración de la animación de pegado. */
 const STICK_MS = 300
 
-/** Lado mayor con el que aparece un sticker, en mm. */
+/** Lado mayor con el que aparece un sticker (y una foto), en mm. */
 const INITIAL_SIZE = 60
+const INITIAL_PHOTO_SIZE = 95
 const MIN_SIZE = 8
 
 /**
  * El sticker antes de pegarlo: se arrastra para moverlo, la esquina lo escala y el
  * punto de arriba lo gira. Enter o ✓ lo pega (y queda fijo); Esc o ✕ cancela.
  */
-export function StickerPlacer({ file, at, getCamera, subscribe, onConfirm, onCancel }: Props) {
+export function StickerPlacer({ file, kind, at, getCamera, subscribe, onConfirm, onCancel }: Props) {
   const [, rerender] = useReducer((x: number) => x + 1, 0)
   const st = useRef<PlacedSticker | null>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -51,31 +54,37 @@ export function StickerPlacer({ file, at, getCamera, subscribe, onConfirm, onCan
 
   useLayoutEffect(() => {
     let cancelled = false
-    loadSticker(file)
+    const photo = kind === 'photo'
+    loadSticker(imageKey({ file, kind }))
       .then((bmp) => {
         if (cancelled) return
-        const k = INITIAL_SIZE / Math.max(bmp.width, bmp.height)
+        // Una foto ocupa su imagen más el borde blanco.
+        const size = photo ? photoSize(bmp) : bmp
+        const k = (photo ? INITIAL_PHOTO_SIZE : INITIAL_SIZE) / Math.max(size.width, size.height)
         st.current = {
           x: at.x,
           y: at.y,
-          w: bmp.width * k,
-          h: bmp.height * k,
+          w: size.width * k,
+          h: size.height * k,
           rotation: 0
         }
         rerender()
         requestAnimationFrame(() => {
           const c = canvasRef.current
           if (!c) return
-          c.width = bmp.width
-          c.height = bmp.height
-          c.getContext('2d')!.drawImage(bmp, 0, 0)
+          c.width = size.width
+          c.height = size.height
+          const ctx = c.getContext('2d')!
+          if (!photo) return ctx.drawImage(bmp, 0, 0)
+          ctx.translate(size.width / 2, size.height / 2)
+          drawPhoto(ctx, bmp, size.width, size.height)
         })
       })
       .catch(() => onCancelRef.current())
     return () => {
       cancelled = true
     }
-  }, [file, at.x, at.y])
+  }, [file, kind, at.x, at.y])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

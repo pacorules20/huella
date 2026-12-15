@@ -42,6 +42,7 @@ export const COMMANDS = [
     keys: ['Mod+,']
   },
   { id: 'vault.switch', name: 'Cambiar de vault', group: 'General' },
+  { id: 'app.pen', name: 'Configurar el lápiz (tableta)', group: 'General' },
   {
     id: 'notebook.new',
     name: 'Nueva libreta',
@@ -151,6 +152,7 @@ export const COMMANDS = [
   { id: 'view.theme', name: 'Cambiar entre tema día y noche', group: 'Vista' },
   { id: 'tool.pen', name: 'Lapicera', group: 'Herramientas', keys: ['P'] },
   { id: 'tool.pencil', name: 'Lápiz', group: 'Herramientas', keys: ['L'] },
+  { id: 'tool.marker', name: 'Fibrón grueso', group: 'Herramientas', keys: ['B'] },
   {
     id: 'tool.highlighter',
     name: 'Resaltador',
@@ -158,6 +160,10 @@ export const COMMANDS = [
     keys: ['H']
   },
   { id: 'tool.eraser', name: 'Goma', group: 'Herramientas', keys: ['E'] },
+  { id: 'tool.hand', name: 'Mano (mover la hoja)', group: 'Herramientas', keys: ['M'] },
+  { id: 'tool.shape', name: 'Formas', group: 'Herramientas', keys: ['F'] },
+  { id: 'tool.cursor', name: 'Puntero: cruceta o círculo', group: 'Herramientas', keys: ['C'] },
+  { id: 'tool.ruler', name: 'Mostrar u ocultar la regla', group: 'Herramientas', keys: ['G'] },
   { id: 'size.1', name: 'Grosor fino', group: 'Herramientas', keys: ['1'] },
   { id: 'size.2', name: 'Grosor medio', group: 'Herramientas', keys: ['2'] },
   { id: 'size.3', name: 'Grosor grueso', group: 'Herramientas', keys: ['3'] },
@@ -170,6 +176,11 @@ export const COMMANDS = [
   {
     id: 'stickers.library',
     name: 'Abrir la biblioteca de stickers',
+    group: 'Stickers'
+  },
+  {
+    id: 'photos.insert',
+    name: 'Insertar una foto en la hoja',
     group: 'Stickers'
   },
   {

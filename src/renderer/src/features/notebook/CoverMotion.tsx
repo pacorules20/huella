@@ -3,7 +3,7 @@ import { A4, type Notebook, type Page } from '@shared/types'
 import type { SavedCamera } from '../../store/camera'
 import type { SpreadView } from '../../store/vault'
 import type { Camera } from '../ink/InkEngine'
-import { CoverFace } from './Cover'
+import { CoverFace, InkOverlay } from './Cover'
 import { faceCanvas } from './faces'
 import { spreadCamera } from './Spread'
 
@@ -14,9 +14,17 @@ import { spreadCamera } from './Spread'
  *  - `close`: lo mismo al revés, desde el spread que se veía.
  *  - `closeBack`: desde la contratapa, se cierra la contratapa sobre las hojas.
  */
-export type CoverMotion =
-  | { id: number; kind: 'open'; under: Page | null; view: SpreadView; cam: SavedCamera }
-  | { id: number; kind: 'close' | 'closeBack'; under: Page | null; view: SpreadView; cam: SavedCamera }
+export type CoverMotion = {
+  id: number
+  kind: 'open' | 'close' | 'closeBack'
+  under: Page | null
+  view: SpreadView
+  cam: SavedCamera
+  /** Lo escrito en la tapa por fuera, en el interior de la tapa y en la contratapa. */
+  front: Page | null
+  inside: Page | null
+  back: Page | null
+}
 
 interface Props {
   motion: CoverMotion
@@ -82,13 +90,18 @@ export function CoverMotionLayer({ motion, notebook, res, onLanded, onDone }: Pr
     let raf = 0
     leaf.onfinish = () => {
       cb.current.onLanded()
-      // Dos cuadros para que lo de abajo (spread o tapa) ya esté pintado antes de fundirse.
-      raf = requestAnimationFrame(() => {
-        raf = requestAnimationFrame(() => {
-          fade = layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: 'ease-out', fill: 'forwards' })
-          fade.onfinish = () => cb.current.onDone()
-        })
-      })
+      // Unos cuadros para que lo de abajo ya esté pintado antes de fundirse: el spread
+      // recién montado arma su motor y dibuja en el cuadro siguiente.
+      let frames = 3
+      const wait = () => {
+        if (--frames > 0) {
+          raf = requestAnimationFrame(wait)
+          return
+        }
+        fade = layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: 'ease-out', fill: 'forwards' })
+        fade.onfinish = () => cb.current.onDone()
+      }
+      raf = requestAnimationFrame(wait)
     }
     return () => {
       book.cancel()
@@ -108,7 +121,13 @@ export function CoverMotionLayer({ motion, notebook, res, onLanded, onDone }: Pr
   }, [motion, res])
 
   const back = motion.kind === 'closeBack'
-  const inner = <div className="inner-cover" style={{ background: notebook.cover.color }} />
+  // El interior que gira: el de la tapa, o la contratapa al cerrarla desde atrás.
+  const innerInk = back ? motion.back : motion.inside
+  const inner = (
+    <div className="inner-cover" style={{ background: notebook.cover.color }}>
+      {innerInk && <InkOverlay page={innerInk} res={res} />}
+    </div>
+  )
   return (
     <div className="cover-motion" ref={layerRef} onPointerDown={(e) => e.stopPropagation()}>
       <div className="cover-book" ref={bookRef}>
@@ -117,7 +136,7 @@ export function CoverMotionLayer({ motion, notebook, res, onLanded, onDone }: Pr
           {motion.under ? <canvas className="flip-canvas" ref={underRef} /> : inner}
         </div>
         <div className="cm-leaf" ref={leafRef}>
-          <div className="cm-face front">{back ? inner : <CoverFace notebook={notebook} />}</div>
+          <div className="cm-face front">{back ? inner : <CoverFace notebook={notebook} ink={motion.front} res={res} />}</div>
           <div className="cm-face back">{back ? <CoverFace notebook={notebook} back /> : inner}</div>
           <div className="cm-shade" ref={shadeRef} />
         </div>

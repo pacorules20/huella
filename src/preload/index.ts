@@ -39,6 +39,11 @@ const api: HuellaApi = {
     save: call('stickers:save'),
     importFiles: call('stickers:importFiles')
   },
+  photos: {
+    read: call('photos:read'),
+    save: call('photos:save'),
+    importFile: call('photos:importFile')
+  },
   templates: {
     list: call('templates:list'),
     save: call('templates:save'),

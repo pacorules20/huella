@@ -1,7 +1,8 @@
 import { A4, type Page, type Sticker, type Stroke, type Tool } from '@shared/types'
 import { drawTemplate, type MmRect } from '../templates/drawTemplate'
-import { loadSticker, stickerImage } from '../stickers/images'
+import { drawPhoto, imageKey, loadSticker, stickerImage } from '../stickers/images'
 import { addDiscs, strokeDiscs } from './geometry'
+import { pencilFill } from './texture'
 
 /** Dibujo de una hoja, compartido por el motor, las miniaturas y la exportación. */
 
@@ -9,6 +10,8 @@ import { addDiscs, strokeDiscs } from './geometry'
 export const LOOKS: Record<Tool, { alpha: number; composite: GlobalCompositeOperation }> = {
   pen: { alpha: 1, composite: 'source-over' },
   pencil: { alpha: 0.82, composite: 'source-over' },
+  // Fibrón: punta ancha y pareja, tinta casi opaca (apenas deja ver la trama del papel).
+  marker: { alpha: 0.94, composite: 'source-over' },
   // multiply: el resaltador queda "por debajo" de la tinta, como en papel.
   highlighter: { alpha: 0.45, composite: 'multiply' },
   eraser: { alpha: 1, composite: 'destination-out' }
@@ -48,15 +51,21 @@ export function drawStrokes(ctx: CanvasRenderingContext2D, strokes: readonly Str
     const look = LOOKS[stroke.tool]
     ctx.globalCompositeOperation = look.composite
     ctx.globalAlpha = look.alpha
-    ctx.fillStyle = stroke.tool === 'eraser' ? '#000' : stroke.color
+    ctx.fillStyle = inkFill(ctx, stroke)
     ctx.fill(path)
   }
   ctx.restore()
 }
 
+/** Con qué se rellena un trazo (el contexto ya viene en mm de la hoja): el lápiz deja grano. */
+export function inkFill(ctx: CanvasRenderingContext2D, stroke: Stroke): string | CanvasPattern {
+  if (stroke.tool === 'eraser') return '#000'
+  return stroke.tool === 'pencil' ? pencilFill(ctx, stroke.color) : stroke.color
+}
+
 /** Un sticker (el contexto ya viene en mm de la hoja). Si su imagen no cargó todavía, se saltea. */
 function drawSticker(ctx: CanvasRenderingContext2D, s: Sticker): void {
-  const img = stickerImage(s.file)
+  const img = stickerImage(imageKey(s))
   if (!img) return
   ctx.save()
   ctx.beginPath()
@@ -66,7 +75,8 @@ function drawSticker(ctx: CanvasRenderingContext2D, s: Sticker): void {
   ctx.globalCompositeOperation = 'source-over'
   ctx.translate(s.x, s.y)
   ctx.rotate(s.rotation)
-  ctx.drawImage(img, -s.w / 2, -s.h / 2, s.w, s.h)
+  if (s.kind === 'photo') drawPhoto(ctx, img, s.w, s.h)
+  else ctx.drawImage(img, -s.w / 2, -s.h / 2, s.w, s.h)
   ctx.restore()
 }
 
@@ -180,7 +190,7 @@ export function drawContent(
 
 /** Espera a que estén cargadas las imágenes de los stickers de estas hojas. */
 export async function preloadStickers(pages: readonly (Page | null)[]): Promise<void> {
-  const files = new Set(pages.flatMap((p) => p?.stickers?.map((s) => s.file) ?? []))
+  const files = new Set(pages.flatMap((p) => p?.stickers?.map(imageKey) ?? []))
   await Promise.all([...files].map((f) => loadSticker(f).catch(() => null)))
 }
 

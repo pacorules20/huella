@@ -8,7 +8,11 @@ export const TEMPLATES: { id: TemplateId; name: string; ref: TemplateRef }[] = [
   { id: 'lined', name: 'Rayada', ref: { id: 'lined', options: { spacing: 7 } } },
   { id: 'dots', name: 'Punteada', ref: { id: 'dots', options: { spacing: 5 } } },
   { id: 'weekly', name: 'Agenda semanal', ref: { id: 'weekly' } },
-  { id: 'cornell', name: 'Cornell', ref: { id: 'cornell', options: { spacing: 8 } } }
+  { id: 'cornell', name: 'Cornell', ref: { id: 'cornell', options: { spacing: 8 } } },
+  { id: 'habits', name: 'Hábitos (mensual)', ref: { id: 'habits' } },
+  { id: 'mood', name: 'Ánimo (mensual)', ref: { id: 'mood' } },
+  { id: 'monthly', name: 'Agenda mensual', ref: { id: 'monthly' } },
+  { id: 'review', name: 'Reseña', ref: { id: 'review' } }
 ]
 
 export function templateName(t: TemplateRef): string {

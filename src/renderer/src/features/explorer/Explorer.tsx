@@ -2,15 +2,25 @@ import { useState, type DragEvent } from 'react'
 import { BookOpen, BookPlus, ChevronRight, Folder, FolderPlus, Pencil, Trash2 } from 'lucide-react'
 import type { TreeNode, VaultPath } from '@shared/types'
 import { moveEntry, newFolder, newNotebook, renameEntry, trashEntry } from '../../store/actions'
+import { useStickerUrl } from '../stickers/images'
 import { openMenu, type MenuItem } from '../../store/ui'
 import { useVault, vaultState } from '../../store/vault'
 
 const DRAG_TYPE = 'application/x-huella-path'
 
-/** Árbol del vault: carpetas y libretas, con menú contextual y arrastrar para mover. */
+/** Cuántas libretas hay debajo de un nodo. */
+function countNotebooks(node: TreeNode): number {
+  return node.kind === 'notebook' ? 1 : node.children.reduce((n, c) => n + countNotebooks(c), 0)
+}
+
+/**
+ * Árbol del vault: carpetas y libretas, con menú contextual y arrastrar para mover.
+ * Se ve como el panel de Hojas: mismo encabezado, y cada libreta con su tapa en chico.
+ */
 export function Explorer() {
   const tree = useVault((s) => s.tree)
   const name = useVault((s) => s.info?.name)
+  const total = tree ? countNotebooks(tree) : 0
   const [dropTarget, setDropTarget] = useState<VaultPath | null>(null)
 
   const rootMenu: MenuItem[] = [
@@ -24,12 +34,17 @@ export function Explorer() {
         <span className="explorer-title" title={name}>
           {name}
         </span>
-        <button className="icon-btn" title="Nueva libreta" onClick={() => newNotebook('')}>
-          <BookPlus size={15} />
-        </button>
-        <button className="icon-btn" title="Nueva carpeta" onClick={() => newFolder('')}>
-          <FolderPlus size={15} />
-        </button>
+        <span className="pages-count" title={`${total} libretas`}>
+          {total}
+        </span>
+        <span className="explorer-actions">
+          <button className="icon-btn" title="Nueva libreta" onClick={() => newNotebook('')}>
+            <BookPlus size={15} />
+          </button>
+          <button className="icon-btn" title="Nueva carpeta" onClick={() => newFolder('')}>
+            <FolderPlus size={15} />
+          </button>
+        </span>
       </div>
       <div
         className={`explorer-tree ${dropTarget === '' ? 'drop' : ''}`}
@@ -76,8 +91,9 @@ function Row({ node, depth, dropTarget, setDropTarget }: RowProps) {
   if (node.kind === 'notebook') {
     return (
       <div
-        className={`tree-row ${active ? 'active' : ''}`}
-        style={{ paddingLeft: 10 + depth * 14 }}
+        className={`tree-row notebook ${active ? 'active' : ''}`}
+        style={{ paddingLeft: 8 + depth * 14 }}
+        title={node.name}
         draggable
         onDragStart={onDragStart}
         onClick={() => vaultState.openTab(node.path, node.name)}
@@ -85,9 +101,13 @@ function Row({ node, depth, dropTarget, setDropTarget }: RowProps) {
           openMenu(e, [{ label: 'Abrir', icon: <BookOpen size={14} />, onClick: () => vaultState.openTab(node.path, node.name) }, ...common])
         }
       >
-        <span className="tree-chevron" />
-        <span className="tree-book" style={{ background: node.coverColor }} />
-        <span className="tree-name">{node.name}</span>
+        <MiniCover color={node.coverColor} image={node.coverImage} />
+        <span className="tree-text">
+          <span className="tree-name">{node.name}</span>
+          <span className="tree-meta">
+            {node.pageCount} {node.pageCount === 1 ? 'hoja' : 'hojas'}
+          </span>
+        </span>
       </div>
     )
   }
@@ -96,7 +116,7 @@ function Row({ node, depth, dropTarget, setDropTarget }: RowProps) {
     <>
       <div
         className={`tree-row folder ${dropTarget === node.path ? 'drop' : ''}`}
-        style={{ paddingLeft: 10 + depth * 14 }}
+        style={{ paddingLeft: 8 + depth * 14 }}
         draggable
         onDragStart={onDragStart}
         onClick={() => vaultState.toggleExpanded(node.path)}
@@ -113,14 +133,28 @@ function Row({ node, depth, dropTarget, setDropTarget }: RowProps) {
         <span className={`tree-chevron ${expanded ? 'open' : ''}`}>
           <ChevronRight size={13} />
         </span>
-        <Folder size={14} className="tree-folder-icon" />
+        <Folder size={15} className="tree-folder-icon" />
         <span className="tree-name">{node.name}</span>
+        <span className="tree-count">{countNotebooks(node)}</span>
       </div>
       {expanded &&
         node.children.map((c) => (
           <Row key={c.path} node={c} depth={depth + 1} dropTarget={dropTarget} setDropTarget={setDropTarget} />
         ))}
     </>
+  )
+}
+
+/** La tapa de la libreta en chico: su color (o su imagen), el lomo y el elástico, como la tapa grande. */
+export function MiniCover({ color, image, small = false }: { color: string; image?: string; small?: boolean }) {
+  const url = useStickerUrl(image)
+  return (
+    <span
+      className={`tree-cover ${small ? 'small' : ''}`}
+      style={{ backgroundColor: color, backgroundImage: url ? `url("${url}")` : undefined }}
+    >
+      <span className="tree-cover-band" />
+    </span>
   )
 }
 

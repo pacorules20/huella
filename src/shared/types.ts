@@ -3,7 +3,7 @@ export type Mm = number
 
 export const A4 = { w: 210, h: 297 } as const
 
-export type Tool = 'pen' | 'pencil' | 'highlighter' | 'eraser'
+export type Tool = 'pen' | 'pencil' | 'marker' | 'highlighter' | 'eraser'
 
 /** [x, y, presión 0..1] */
 export type InkPoint = [x: Mm, y: Mm, pressure: number]
@@ -20,7 +20,7 @@ export interface Stroke {
   createdAt: number
 }
 
-export type TemplateId = 'blank' | 'grid' | 'lined' | 'dots' | 'weekly' | 'cornell' | 'custom'
+export type TemplateId = 'blank' | 'grid' | 'lined' | 'dots' | 'weekly' | 'cornell' | 'habits' | 'mood' | 'monthly' | 'review' | 'custom'
 
 export interface TemplateRef {
   id: TemplateId
@@ -42,10 +42,14 @@ export interface CustomTemplate {
 /**
  * Imagen pegada en la hoja. Mientras se coloca se puede mover, rotar y escalar;
  * una vez pegada queda fija: solo se puede arrancar entera.
+ *  - Sticker: sale de la biblioteca del vault (`stickers/`), para reusar en cualquier libreta.
+ *  - Foto (`kind: 'photo'`): una imagen suelta, de una sola vez (`.huella/photos/`), que
+ *    se ve como una foto impresa, con borde blanco. No aparece en la biblioteca.
  */
 export interface Sticker {
   id: string
-  /** Nombre del archivo en la carpeta `stickers/` del vault. */
+  kind?: 'photo'
+  /** Nombre del archivo en `stickers/` (o en `.huella/photos/`, si es una foto). */
   file: string
   /** Centro, en mm de la hoja. */
   x: Mm
@@ -75,7 +79,7 @@ export interface Notebook {
   title: string
   cover: {
     color: string
-    /** Imagen de la tapa (un archivo de la biblioteca `stickers/`); el color queda para el interior. */
+    /** Imagen de la tapa: `photo:<archivo>` de `.huella/photos/` (las tapas viejas, un archivo de `stickers/`, se migran al abrir el vault). El color queda para el interior. */
     image?: string
     /** Stickers pegados en la tapa, en mm de la tapa (mismo tamaño que una hoja). */
     stickers?: Sticker[]
@@ -104,7 +108,15 @@ export type VaultPath = string
 
 export type TreeNode =
   | { kind: 'folder'; name: string; path: VaultPath; children: TreeNode[] }
-  | { kind: 'notebook'; name: string; path: VaultPath; coverColor: string }
+  | {
+      kind: 'notebook'
+      name: string
+      path: VaultPath
+      coverColor: string
+      /** Imagen de la tapa (archivo de la biblioteca), si tiene. */
+      coverImage?: string
+      pageCount: number
+    }
 
 export interface VaultInfo {
   root: string
@@ -145,6 +157,13 @@ export interface HuellaApi {
     /** Elegir imágenes del disco y sumarlas a la biblioteca. */
     importFiles(): Promise<string[]>
   }
+  photos: {
+    read(file: string): Promise<Uint8Array>
+    /** Guarda una foto (sin duplicar) y devuelve su nombre. */
+    save(bytes: Uint8Array, ext: string): Promise<string>
+    /** Elegir una imagen del disco para insertarla como foto; `null` si se canceló. */
+    importFile(): Promise<string | null>
+  }
   templates: {
     /** Plantillas propias del vault. */
     list(): Promise<CustomTemplate[]>
@@ -163,3 +182,14 @@ export interface HuellaApi {
 export const STICKER_EXTS = ['png', 'jpg', 'jpeg', 'webp', 'gif'] as const
 
 export const NOTEBOOK_EXT = '.huella'
+
+/**
+ * Caras de la tapa donde también se escribe. Se guardan como hojas (`pages/<id>.json`),
+ * con el color de la tapa como papel y sin plantilla; no cuentan en `Notebook.pages`.
+ *  - `front`: la tapa por fuera (la tinta va encima de la imagen y los stickers).
+ *  - `inside`: el interior de la tapa (a la izquierda de la hoja 1).
+ *  - `back`: la contratapa por dentro (después de la última hoja).
+ */
+export const COVER_PAGES = { front: 'cover-front', inside: 'cover-inside', back: 'cover-back' } as const
+
+export const COVER_PAGE_IDS: readonly string[] = Object.values(COVER_PAGES)

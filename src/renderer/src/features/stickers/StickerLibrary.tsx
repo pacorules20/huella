@@ -51,8 +51,9 @@ export function StickerLibrary() {
       }
     >
       <p className="modal-text">
-        Elegí uno para pegarlo en la hoja. También podés pegar una imagen con <kbd>Ctrl+V</kbd> o arrastrarla sobre la
-        libreta. Una vez pegado queda fijo: solo se puede arrancar (clic derecho).
+        Los stickers quedan guardados para reusarlos en cualquier libreta: elegí uno para pegarlo en la hoja. Una vez
+        pegado queda fijo; solo se puede arrancar (clic derecho). Una imagen de una sola vez va mejor como foto: pegala con{' '}
+        <kbd>Ctrl+V</kbd>, arrastrala a la libreta o usá «Insertar foto».
       </p>
       {files && files.length === 0 && <div className="sticker-empty">La biblioteca está vacía</div>}
       {files && files.length > 0 && (

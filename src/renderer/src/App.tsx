@@ -9,9 +9,11 @@ import { NotebookView } from './features/notebook/NotebookView'
 import { flushSaves, hasPendingSaves } from './features/notebook/saver'
 import { closeVault, newFolder, newNotebook, openVault, refreshTree } from './store/actions'
 import { installShortcuts, useCommandHandlers, useCommands, useShortcutHint } from './store/commands'
-import { usePlacing } from './features/stickers/placing'
+import { usePlacing, insertPhoto } from './features/stickers/placing'
 import { CommandPalette } from './features/commands/CommandPalette'
 import { ShortcutsDialog } from './features/commands/ShortcutsDialog'
+import { PenDialog } from './features/pen/PenDialog'
+import { usePen } from './store/pen'
 import { useDialog } from './store/ui'
 import { toggleTheme } from './store/theme'
 import { useVault, vaultState } from './store/vault'
@@ -51,7 +53,7 @@ export function App() {
         const c = useCommands.getState()
         const p = usePlacing.getState()
         // Con un diálogo abierto, las teclas son del diálogo.
-        return !!useDialog.getState().dialog || c.paletteOpen || c.shortcutsOpen || p.libraryOpen
+        return !!useDialog.getState().dialog || c.paletteOpen || c.shortcutsOpen || p.libraryOpen || usePen.getState().open
       }),
     []
   )
@@ -67,6 +69,11 @@ export function App() {
     return [
       { id: 'app.palette', run: () => useCommands.setState({ paletteOpen: true }) },
       { id: 'app.shortcuts', run: () => useCommands.setState({ shortcutsOpen: true }) },
+      { id: 'app.pen', run: () => usePen.setState({ open: true }) },
+      {
+        id: 'tool.cursor',
+        run: () => usePen.setState((s) => ({ cursor: s.cursor === 'cross' ? 'circle' : 'cross' }))
+      },
       { id: 'vault.switch', run: () => void closeVault(), enabled: hasVault },
       { id: 'notebook.new', run: () => void newNotebook(), enabled: hasVault },
       { id: 'folder.new', run: () => void newFolder(), enabled: hasVault },
@@ -87,7 +94,8 @@ export function App() {
       },
       { id: 'view.pages', run: () => useVault.setState((s) => ({ pagesOpen: !s.pagesOpen })), enabled: hasVault },
       { id: 'view.theme', run: toggleTheme },
-      { id: 'stickers.library', run: () => usePlacing.setState({ libraryOpen: true }), enabled: hasVault }
+      { id: 'stickers.library', run: () => usePlacing.setState({ libraryOpen: true }), enabled: hasVault },
+      { id: 'photos.insert', run: () => void insertPhoto(), enabled: hasVault }
     ]
   })
 
@@ -98,6 +106,7 @@ export function App() {
       {info ? <Workspace /> : <Welcome />}
       <CommandPalette />
       <ShortcutsDialog />
+      <PenDialog />
       <Overlays />
     </div>
   )

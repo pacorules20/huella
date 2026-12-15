@@ -1,9 +1,13 @@
 import { A4, type InkPoint, type Mm, type Page, type Sticker, type Stroke, type Tool } from '@shared/types'
 import { drawTemplate, type MmRect } from '../templates/drawTemplate'
 import { addDiscs, firstDisc, segmentCount, segmentDiscs, stableSegmentCount, strokeDiscs, type Disc } from './geometry'
-import { drawContent, LOOKS, strokeGeometry } from './render'
+import { drawContent, inkFill, LOOKS, strokeGeometry } from './render'
 import { onStickerLoaded } from '../stickers/images'
 import { appendPoint, round2, simulatedPressure, type InputState } from './input'
+import { mapPressure, penIntent } from '../../store/pen'
+import type { ShapeKind } from '../../store/tools'
+import { shapePoints } from './shapes'
+import { rulerEdge, useRuler } from '../ruler/rulerState'
 
 /** Una hoja dentro del spread, con su desplazamiento horizontal en mm. */
 export interface PageSlot {
@@ -15,6 +19,8 @@ export interface ToolState {
   tool: Tool
   color: string
   size: Mm
+  /** Con forma, arrastrar dibuja esa forma en vez de un trazo a mano. */
+  shape?: ShapeKind
 }
 
 /**
@@ -76,7 +82,13 @@ interface ActiveStroke {
   lastDisc: Disc | null
   /** Para simular presión con mouse/dedo a partir de la velocidad. */
   lastTime: number
+  /** Cuándo se apoyó (para distinguir un toque de un trazo). */
+  startTime: number
   lastPos: [Mm, Mm]
+  /** Forma en curso: desde dónde se arrastra (mm de la hoja). */
+  shape?: { kind: ShapeKind; from: [Mm, Mm] }
+  /** Trazo pegado al borde de la regla: recta por la que se desliza (mm de la hoja). */
+  edge?: { ox: Mm; oy: Mm; dx: number; dy: number }
 }
 
 /** Resolución de la copia de cada hoja (px por mm): ~A4 a 1680×2376 como mucho. */
@@ -125,12 +137,23 @@ export class InkEngine {
   private liveEraser: { slot: Slot; path: Path2D } | null = null
   /** En false, el lápiz no dibuja (por ejemplo, mientras se arrastra para mover la vista). */
   enabled = true
+  /**
+   * Sin papel ni sombra: solo la tinta, sobre lo que haya debajo (la tapa por fuera, que
+   * ya tiene su color, imagen y stickers en el DOM).
+   */
+  bare = false
+  /**
+   * Si está, un toque (apoyar y levantar casi sin moverse) no deja tinta: llama a esto.
+   * En la tapa cerrada, tocar abre la libreta y arrastrar escribe.
+   */
+  onTap: (() => void) | null = null
 
   constructor(
     private readonly host: HTMLElement,
     private readonly layers: Layers,
     slots: PageSlot[],
-    private readonly getTool: () => ToolState,
+    /** La herramienta elegida; con `'eraser'`, la goma (la punta de atrás del lápiz o un botón). */
+    private readonly getTool: (override?: 'eraser') => ToolState,
     /** Se llama cada vez que una hoja cambia (trazo nuevo o deshacer), para guardarla. */
     private readonly onChange: (page: Page) => void
   ) {
@@ -315,19 +338,22 @@ export class InkEngine {
   private renderBase(): void {
     const ctx = this.baseCtx
     clear(ctx)
+    if (this.bare) return
     const { s } = this.cam
     const [x0, x1] = this.range
 
     // Sombra de la libreta (incluye el lado de la tapa cuando no hay hoja).
     this.pageTransform(ctx, 0)
-    const r = 3 / s
+    // Redondeada solo en los bordes de afuera de la libreta (el lomo, si queda en un extremo, va recto).
+    const rl = x0 <= 0 ? PAGE_CORNER : 0
+    const rr = x1 >= A4.w * 2 ? PAGE_CORNER : 0
     ctx.save()
     ctx.fillStyle = '#2a2a2a'
     ctx.shadowColor = 'rgba(0, 0, 0, 0.45)'
     ctx.shadowBlur = 48 * this.dpr
     ctx.shadowOffsetY = 18 * this.dpr
     ctx.beginPath()
-    ctx.roundRect(x0, 0, x1 - x0, A4.h, r)
+    ctx.roundRect(x0, 0, x1 - x0, A4.h, [rl, rr, rr, rl])
     ctx.fill()
     ctx.shadowColor = 'rgba(0, 0, 0, 0.35)'
     ctx.shadowBlur = 6 * this.dpr
@@ -340,8 +366,7 @@ export class InkEngine {
       if (vis.x1 <= vis.x0 || vis.y1 <= vis.y0) continue
       this.pageTransform(ctx, slot.x)
       ctx.save()
-      ctx.beginPath()
-      ctx.rect(0, 0, A4.w, A4.h)
+      pagePath(ctx, slot.x)
       ctx.clip()
       drawTemplate(ctx, slot.page.template, slot.page.paperColor, s * this.dpr, vis)
       ctx.restore()
@@ -382,6 +407,9 @@ export class InkEngine {
       const vis = this.visibleRect(slot)
       if (vis.x1 <= vis.x0 || vis.y1 <= vis.y0) continue
       this.pageTransform(ctx, slot.x)
+      ctx.save()
+      pagePath(ctx, slot.x)
+      ctx.clip()
       if (mode === 'fast') {
         const cache = this.ensureCache(slot)
         ctx.drawImage(cache, 0, 0, A4.w, A4.h)
@@ -389,6 +417,7 @@ export class InkEngine {
         const live = this.liveEraser?.slot === slot ? this.liveEraser.path : null
         drawContent(ctx, slot.page, vis, live)
       }
+      ctx.restore()
     }
     if (mode === 'sharp') this.scheduleCaches()
   }
@@ -424,11 +453,11 @@ export class InkEngine {
   private bake(slot: Slot, stroke: Stroke): void {
     const { path } = strokeGeometry(stroke)
     this.pageTransform(this.inkCtx, slot.x)
-    fillStroke(this.inkCtx, stroke, path, true)
+    fillStroke(this.inkCtx, stroke, path, true, slot.x)
     if (slot.cache) {
       const ctx = slot.cache.getContext('2d')!
       ctx.setTransform(slot.cacheRes, 0, 0, slot.cacheRes, 0, 0)
-      fillStroke(ctx, stroke, path, true)
+      fillStroke(ctx, stroke, path, true, slot.x)
     }
   }
 
@@ -462,6 +491,16 @@ export class InkEngine {
     const { stroke, slot } = a
     const pts = stroke.points
     const erasing = stroke.tool === 'eraser'
+    if (a.shape) {
+      // Una forma cambia entera con cada movimiento: se redibuja completa en la punta.
+      clear(this.tailCtx)
+      if (pts.length < 2) return
+      const path = new Path2D()
+      addDiscs(path, strokeDiscs(stroke, pts), null)
+      this.pageTransform(this.tailCtx, slot.x)
+      fillStroke(this.tailCtx, stroke, path, false, slot.x)
+      return
+    }
     if (erasing && slot.page.stickers?.length) {
       // Con stickers, borrar directo sobre la capa los borraría también: se repinta la hoja
       // entera con la goma en curso, que en cada tramo de tinta borra solo tinta.
@@ -477,11 +516,11 @@ export class InkEngine {
 
     const paint = (ctx: CanvasRenderingContext2D, path: Path2D) => {
       this.pageTransform(ctx, slot.x)
-      fillStroke(ctx, stroke, path, false)
+      fillStroke(ctx, stroke, path, false, slot.x)
       if (erasing && slot.cache) {
         const c = slot.cache.getContext('2d')!
         c.setTransform(slot.cacheRes, 0, 0, slot.cacheRes, 0, 0)
-        fillStroke(c, stroke, path, false)
+        fillStroke(c, stroke, path, false, slot.x)
       }
     }
 
@@ -518,14 +557,21 @@ export class InkEngine {
     return [p.x, p.y]
   }
 
-  private toPoint(e: PointerEvent, slot: Slot, pressure: number): InkPoint {
-    const [x, y] = this.toSpread(e)
-    return [round2(x - slot.x), round2(y), round2(pressure)]
+  private toPoint(e: PointerEvent, slot: Slot, pressure: number, edge?: ActiveStroke['edge']): InkPoint {
+    let [x, y] = this.toSpread(e)
+    x -= slot.x
+    if (edge) {
+      // Pegado a la regla: el punto se lleva a la recta del borde.
+      const t = (x - edge.ox) * edge.dx + (y - edge.oy) * edge.dy
+      x = edge.ox + t * edge.dx
+      y = edge.oy + t * edge.dy
+    }
+    return [round2(x), round2(y), round2(pressure)]
   }
 
   /** Presión real del lápiz, o simulada por velocidad para mouse y dedo. */
   private pressureOf(e: PointerEvent, a: ActiveStroke | null): number {
-    if (e.pointerType === 'pen') return Math.max(e.pressure, 0.05)
+    if (e.pointerType === 'pen') return mapPressure(e.pressure)
     if (!a) return simulatedPressure(0)
     const [x, y] = this.toSpread(e)
     const dt = Math.max(1, e.timeStamp - a.lastTime)
@@ -538,10 +584,15 @@ export class InkEngine {
   private onDown = (e: PointerEvent): void => {
     if (this.active || !this.enabled) return
     if (e.pointerType === 'mouse' && e.button !== 0) return
+    // Lápiz: un botón lateral puede mover la hoja (lo maneja la vista) o no hacer nada.
+    const intent = penIntent(e)
+    if (intent === 'pan' || intent === 'none') return
+    // Un botón apretado con el lápiz en el aire también llega como "pointerdown": sin apoyar, no se dibuja.
+    if (e.pointerType === 'pen' && e.pressure === 0) return
     // Botones y paneles que flotan sobre la hoja no dibujan.
     if (
       (e.target as Element | null)?.closest?.(
-        '.view-controls, .sticker-placer-layer, .flip-layer, .page-footers, .half > *'
+        '.view-controls, .sticker-placer-layer, .flip-layer, .page-footers, .half > *, .ruler'
       )
     )
       return
@@ -564,7 +615,15 @@ export class InkEngine {
     } catch {
       // El puntero ya no está activo: se dibuja igual, sin captura.
     }
-    const t = this.getTool()
+    const t = this.getTool(intent === 'eraser' ? 'eraser' : undefined)
+    // Con la regla a la vista, un trazo a mano que arranca junto a su borde sale recto.
+    let edge: ActiveStroke['edge']
+    const ruler = useRuler.getState()
+    if (!t.shape && ruler.on && ruler.pos) {
+      const reach = Math.max(2, 22 / this.cam.s)
+      const e2 = rulerEdge(ruler.pos, { x, y }, t.size / 2, reach)
+      if (e2) edge = { ...e2, ox: e2.ox - slot.x }
+    }
     this.layers.liveGroup.style.opacity = String(LOOKS[t.tool].alpha)
     this.layers.liveGroup.style.mixBlendMode = t.tool === 'highlighter' ? 'multiply' : 'normal'
     this.clearLive()
@@ -576,13 +635,16 @@ export class InkEngine {
       drawnSegments: 0,
       lastDisc: null,
       lastTime: e.timeStamp,
+      startTime: e.timeStamp,
       lastPos: [x, y],
+      shape: t.shape ? { kind: t.shape, from: [x - slot.x, y] } : undefined,
+      edge,
       stroke: {
         id: crypto.randomUUID(),
         tool: t.tool,
         color: t.color,
         size: t.size,
-        points: [this.toPoint(e, slot, this.pressureOf(e, null))],
+        points: t.shape ? [] : [this.toPoint(e, slot, this.pressureOf(e, null), edge)],
         simulated: e.pointerType !== 'pen',
         createdAt: Date.now()
       }
@@ -592,10 +654,23 @@ export class InkEngine {
 
   private onMove = (e: PointerEvent): void => {
     const a = this.active
-    if (!a || e.pointerId !== a.pointerId) return
+    if (!a) {
+      // Con un botón del lápiz ya apretado, apoyar la punta no manda otro "pointerdown":
+      // llega como movimiento con la punta (bit 1) o la goma (bit 32) recién apoyadas.
+      if (e.pointerType === 'pen' && e.pressure > 0 && e.buttons & (1 | 32)) this.onDown(e)
+      return
+    }
+    if (e.pointerId !== a.pointerId) return
+    if (a.shape) {
+      const [x, y] = this.toSpread(e)
+      const to: [Mm, Mm] = [x - a.slot.x, y]
+      a.stroke.points = shapePoints(a.shape.kind, a.shape.from, to, e.shiftKey, a.stroke.size)
+      this.scheduleLive()
+      return
+    }
     const events = e.getCoalescedEvents?.() ?? []
     for (const ev of events.length ? events : [e]) {
-      appendPoint(a.stroke.points, this.toPoint(ev, a.slot, this.pressureOf(ev, a)), a.input)
+      appendPoint(a.stroke.points, this.toPoint(ev, a.slot, this.pressureOf(ev, a), a.edge), a.input)
     }
     this.scheduleLive()
   }
@@ -609,6 +684,23 @@ export class InkEngine {
     this.liveFrame = 0
     if (this.host.hasPointerCapture(e.pointerId)) this.host.releasePointerCapture(e.pointerId)
 
+    // Una forma sin arrastrar (un clic) no deja nada.
+    if (a.shape && !shapeIsVisible(a.stroke.points)) {
+      this.clearLive()
+      this.onTap?.()
+      return
+    }
+    if (this.onTap && !a.shape && isTap(a.stroke, e.timeStamp - a.startTime)) {
+      this.clearLive()
+      this.liveEraser = null
+      if (a.stroke.tool === 'eraser') {
+        // La goma ya borró en vivo (también en la copia): se repinta sin ella.
+        a.slot.cache = null
+        this.renderInk('sharp')
+      }
+      this.onTap()
+      return
+    }
     a.slot.page.strokes.push(a.stroke)
     this.liveEraser = null
     // El trazo completo se pinta de una sola vez, con la transparencia de su herramienta.
@@ -626,17 +718,46 @@ export class InkEngine {
 }
 
 /** Rellena un trazo en mm (el contexto ya viene con la transformación de su hoja), recortado a la hoja. */
-function fillStroke(ctx: CanvasRenderingContext2D, stroke: Stroke, path: Path2D, withLook: boolean): void {
+function fillStroke(
+  ctx: CanvasRenderingContext2D,
+  stroke: Stroke,
+  path: Path2D,
+  withLook: boolean,
+  slotX: Mm
+): void {
   const look = LOOKS[stroke.tool]
   ctx.save()
-  ctx.beginPath()
-  ctx.rect(0, 0, A4.w, A4.h)
+  pagePath(ctx, slotX)
   ctx.clip()
   ctx.globalCompositeOperation = stroke.tool === 'eraser' || withLook ? look.composite : 'source-over'
   ctx.globalAlpha = withLook ? look.alpha : 1
-  ctx.fillStyle = stroke.tool === 'eraser' ? '#000' : stroke.color
+  ctx.fillStyle = inkFill(ctx, stroke)
   ctx.fill(path)
   ctx.restore()
+}
+
+/** Un toque: corto y sin alejarse más de un milímetro del punto donde se apoyó. */
+function isTap(stroke: Stroke, ms: number): boolean {
+  if (ms > 350) return false
+  const [x0, y0] = stroke.points[0] ?? [0, 0]
+  return stroke.points.every(([x, y]) => Math.hypot(x - x0, y - y0) < 1)
+}
+
+/** Si una forma tiene algún punto a más de medio mm del primero. */
+function shapeIsVisible(pts: readonly InkPoint[]): boolean {
+  if (pts.length < 2) return false
+  const [x0, y0] = pts[0]
+  return pts.some(([x, y]) => Math.abs(x - x0) > 0.5 || Math.abs(y - y0) > 0.5)
+}
+
+/** Radio de las esquinas de afuera de cada hoja, en mm (el lado del lomo queda recto). */
+export const PAGE_CORNER: Mm = 4
+
+/** Contorno de una hoja en sus mm: redondeada solo en el borde de afuera, como una libreta. */
+function pagePath(ctx: CanvasRenderingContext2D, slotX: Mm): void {
+  const r = PAGE_CORNER
+  ctx.beginPath()
+  ctx.roundRect(0, 0, A4.w, A4.h, slotX === 0 ? [r, 0, 0, r] : [0, r, r, 0])
 }
 
 function clear(ctx: CanvasRenderingContext2D): void {
